@@ -1,0 +1,16 @@
+# Build output
+target/
+dist/
+**/target/
+
+# Local configs & logs
+*.log
+config.json
+.wdps-write-test
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.pdb

@@ -1,0 +1,120 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod backend;
+mod config;
+mod consts;
+mod win;
+
+use std::sync::{Arc, Mutex};
+
+/// Silent launcher uninstall: removes shortcuts, the "Programs and Features"
+/// entry and then the launcher folder itself (the game files are kept).
+fn run_uninstall() {
+    if let Some(appdata) = std::env::var_os("APPDATA") {
+        let sm = std::path::PathBuf::from(appdata)
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Winger Dash");
+        let _ = std::fs::remove_dir_all(sm);
+    }
+    if let Some(profile) = std::env::var_os("USERPROFILE") {
+        let _ = std::fs::remove_file(
+            std::path::PathBuf::from(profile)
+                .join("Desktop")
+                .join("Winger Dash.lnk"),
+        );
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = std::process::Command::new("reg")
+            .args([
+                "delete",
+                "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WingerDashLauncher",
+                "/f",
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let _ = std::fs::remove_file(dir.join("config.json"));
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                let d = dir.to_string_lossy().to_string();
+                let _ = std::process::Command::new("cmd")
+                    .args([
+                        "/C",
+                        &format!("ping -n 3 127.0.0.1 > nul & rmdir /s /q \"{d}\""),
+                    ])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn();
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    if std::env::args().any(|a| a == "--uninstall") {
+        run_uninstall();
+        return Ok(());
+    }
+
+    let shared = Arc::new(Mutex::new(backend::Shared::new()));
+
+    // Single-instance guard over localhost; also yields CONNECT_ERR when the port is
+    // occupied by an unrelated process that we cannot talk to.
+    let mut connect_failed = false;
+    let listener = match std::net::TcpListener::bind("127.0.0.1:47811") {
+        Ok(l) => Some(l),
+        Err(_) => {
+            if backend::notify_existing_instance() {
+                return Ok(());
+            }
+            connect_failed = true;
+            None
+        }
+    };
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1000.0, 640.0])
+            .with_min_inner_size([1000.0, 640.0])
+            .with_resizable(false)
+            .with_decorations(false)
+            .with_transparent(false)
+            .with_title("Winger Dash")
+            .with_icon(wdps_ui::app_icon()),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Winger Dash",
+        options,
+        Box::new(move |cc| {
+            let ctx = cc.egui_ctx.clone();
+            if connect_failed {
+                let mut s = shared.lock().unwrap();
+                s.error = Some(backend::AppError::new(
+                    consts::errors::CONNECT_ERR,
+                    "Не удалось подключиться к 127.0.0.1:47811: порт занят другим процессом.",
+                ));
+            }
+            if let Some(l) = listener {
+                backend::start_instance_server(l, shared.clone(), ctx.clone());
+            }
+            backend::start_monitor(shared.clone(), ctx.clone());
+            Ok(Box::new(app::LauncherApp::new(cc, shared.clone())) as Box<dyn eframe::App>)
+        }),
+    )
+}
