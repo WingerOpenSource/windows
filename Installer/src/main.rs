@@ -17,7 +17,7 @@ use wdps_ui::theme;
 use wdps_ui::widgets::{self, ExpressiveButton, TonalButton};
 use wdps_ui::{Icon, Weight};
 
-const APP_VERSION: &str = "1.1";
+const APP_VERSION: &str = "1.2";
 
 #[derive(Default)]
 struct StepAct {
