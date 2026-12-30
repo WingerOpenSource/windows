@@ -17,6 +17,7 @@ jobs:
   build:
     name: Build launcher and installer (Windows x64)
     runs-on: windows-latest
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
