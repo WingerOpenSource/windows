@@ -13,7 +13,7 @@ path = "src/main.rs"
 wdps-ui = { path = "../ui-common" }
 eframe = "0.32.3"
 egui = "0.32.3"
-image = { version = "0.25", default-features = false, features = ["ico"] }
+rfd = "0.15"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
