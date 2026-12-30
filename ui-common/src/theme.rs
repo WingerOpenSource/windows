@@ -78,7 +78,7 @@ pub fn visuals() -> Visuals {
 
     v.selection.bg_fill = PRIMARY_CONTAINER;
     v.selection.stroke = Stroke::new(1.0, ON_PRIMARY_CONTAINER);
-    v.text_edit_bg_color = SURFACE_1;
+    v.text_edit_bg_color = Some(SURFACE_1);
     v
 }
 

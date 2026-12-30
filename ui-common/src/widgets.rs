@@ -1,4 +1,4 @@
-//! Expressive Material 3 widgets painted directly on egui painters.
+﻿//! Expressive Material 3 widgets painted directly on egui painters.
 
 use egui::{
     pos2, vec2, Align2, Color32, Context, CornerRadius, Id, Painter, Pos2, Rect, Response, Sense,
@@ -244,7 +244,7 @@ impl<'a> TonalButton<'a> {
         painter.rect_stroke(
             r,
             radius,
-            Stroke::new(1.2, stroke_color),
+            Stroke::new(1.2_f32, stroke_color),
             StrokeKind::Inside,
         );
 
@@ -347,7 +347,7 @@ pub fn switch(ui: &mut Ui, id: Id, value: &mut bool) -> Response {
         painter.rect_stroke(
             rect,
             cr,
-            Stroke::new(1.5, Color32::from_rgba_unmultiplied(0x5C, 0xDD, 0xB4, glow)),
+            Stroke::new(1.5_f32, Color32::from_rgba_unmultiplied(0x5C, 0xDD, 0xB4, glow)),
             StrokeKind::Inside,
         );
     }
