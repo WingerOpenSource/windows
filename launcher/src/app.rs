@@ -346,40 +346,6 @@ impl LauncherApp {
             open_url(DISCORD_URL);
         }
 
-        // Copy-all-data button, bottom-left next to Discord.
-        let copy_rect = Rect::from_min_size(
-            pos2(rect.left() + 26.0 + 152.0 + 12.0, rect.bottom() - 26.0 - 42.0),
-            vec2(196.0, 42.0),
-        );
-        let cr = ui
-            .scope_builder(UiBuilder::new().max_rect(copy_rect), |ui| {
-                TonalButton::new("wdps-copy-data", "Скопировать")
-                    .icon(Icon::Copy)
-                    .size(196.0, 42.0)
-                    .accent(theme::PRIMARY)
-                    .show(ui)
-            })
-            .inner;
-        if cr.clicked() {
-            let text = {
-                let s = self.shared.lock().unwrap();
-                s.account.profile().map(account::profile_to_text)
-            };
-            let mut s = self.shared.lock().unwrap();
-            match text {
-                Some(text) => {
-                    ctx.copy_text(text);
-                    s.show_toast("Данные скопированы в буфер обмена", ToastKind::Success);
-                }
-                None => {
-                    s.show_toast(
-                        "Войдите в аккаунт Winger Dash, чтобы скопировать данные",
-                        ToastKind::Info,
-                    );
-                }
-            }
-        }
-
         // Status button, bottom-right.
         let status_rect = Rect::from_min_size(
             pos2(rect.right() - 28.0 - 218.0, rect.bottom() - 28.0 - 64.0),
@@ -706,6 +672,7 @@ impl LauncherApp {
                         ui.add_space(4.0);
 
                         egui::ScrollArea::vertical()
+                            .max_height((screen.height() - 150.0).max(200.0))
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.label(
