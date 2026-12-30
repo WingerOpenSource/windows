@@ -515,7 +515,7 @@ fn write_registry(dir: &Path) -> Result<(), String> {
     let size_kb = fs::metadata(&exe).map(|m| (m.len() / 1024) as u32).unwrap_or(0);
     key.set_value("DisplayName", &APP_NAME)
         .map_err(|e| e.to_string())?;
-    key.set_value("DisplayVersion", &"1.2")
+    key.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"))
         .map_err(|e| e.to_string())?;
     key.set_value("Publisher", &"WingerOpenSource")
         .map_err(|e| e.to_string())?;

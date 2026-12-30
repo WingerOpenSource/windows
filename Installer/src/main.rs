@@ -17,7 +17,7 @@ use wdps_ui::theme;
 use wdps_ui::widgets::{self, ExpressiveButton, TonalButton};
 use wdps_ui::{Icon, Weight};
 
-const APP_VERSION: &str = "1.2";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[derive(Default)]
 struct StepAct {
