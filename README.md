@@ -104,7 +104,7 @@
 Все сборки выполняются в **GitHub Actions** на `windows-latest` (workflow `Build`):
 
 - push в `main` — сборка и загрузка артефактов (`WingerDashLauncher.exe`, `WingerDashSetup.exe`);
-- тег вида `v1.0` — дополнительно публикуется GitHub Release с этими файлами.
+- тег вида `v1.1` — дополнительно публикуется GitHub Release, в который вкладывается только установщик `WingerDashSetup.exe` (лаунчер уже встроен в него).
 
 Локальная сборка (при необходимости):
 
@@ -120,6 +120,11 @@ cargo build --release -p wdps-installer
 - **Discord:** https://dsc.gg/wdps
 - **Релизы:** https://github.com/WingerOpenSource/windows/releases
 - **Исходники:** https://github.com/WingerOpenSource/windows
+
+## История версий
+
+- **v1.1** — исправлена кодировка русского текста в лаунчере и установщике; в релиз вкладывается только установщик.
+- **v1.0** — первый релиз лаунчера и установщика.
 
 ## Лицензия
 

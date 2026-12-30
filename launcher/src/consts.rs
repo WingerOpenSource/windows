@@ -2,8 +2,8 @@
 
 pub const APP_NAME: &str = "Winger Dash";
 pub const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Short version shown in the UI (e.g. "1.0").
-pub const LAUNCHER_VERSION_SHORT: &str = "1.0";
+/// Short version shown in the UI (e.g. "1.1").
+pub const LAUNCHER_VERSION_SHORT: &str = "1.1";
 
 /// Public Google Drive page of the game archive (used as a fallback link).
 pub const GAME_PAGE_URL: &str =

@@ -1,4 +1,4 @@
-﻿#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
 mod payload;
@@ -17,7 +17,7 @@ use wdps_ui::theme;
 use wdps_ui::widgets::{self, ExpressiveButton, TonalButton};
 use wdps_ui::{Icon, Weight};
 
-const APP_VERSION: &str = "1.0";
+const APP_VERSION: &str = "1.1";
 
 #[derive(Default)]
 struct StepAct {
@@ -77,20 +77,20 @@ impl InstallerApp {
     fn validate_dest(&self) -> Result<PathBuf, String> {
         let t = self.dest.trim();
         if t.is_empty() {
-            return Err("РЈРєР°Р¶РёС‚Рµ РїР°РїРєСѓ РґР»СЏ СѓСЃС‚Р°РЅРѕРІРєРё".into());
+            return Err("Укажите папку для установки".into());
         }
         let p = PathBuf::from(t);
         if !p.is_absolute() {
-            return Err("РџСѓС‚СЊ РґРѕР»Р¶РµРЅ Р±С‹С‚СЊ Р°Р±СЃРѕР»СЋС‚РЅС‹Рј, РЅР°РїСЂРёРјРµСЂ C:\\WingerDash".into());
+            return Err("Путь должен быть абсолютным, например C:\\WingerDash".into());
         }
         if p.exists() && !p.is_dir() {
-            return Err("РџРѕ СЌС‚РѕРјСѓ РїСѓС‚Рё РЅР°С…РѕРґРёС‚СЃСЏ С„Р°Р№Р» вЂ” РІС‹Р±РµСЂРёС‚Рµ РґСЂСѓРіСѓСЋ РїР°РїРєСѓ".into());
+            return Err("По этому пути находится файл — выберите другую папку".into());
         }
         if p.parent().is_none() {
-            return Err("РќРµР»СЊР·СЏ СѓСЃС‚Р°РЅРѕРІРёС‚СЊ Р»Р°СѓРЅС‡РµСЂ РІ РєРѕСЂРµРЅСЊ РґРёСЃРєР°".into());
+            return Err("Нельзя установить лаунчер в корень диска".into());
         }
         std::fs::create_dir_all(&p)
-            .map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", p.display()))?;
+            .map_err(|e| format!("Не удалось создать папку {}: {e}", p.display()))?;
         Ok(p)
     }
 
@@ -103,26 +103,26 @@ impl InstallerApp {
             widgets::paint_logo(ui.painter(), &self.logo, logo_rect, 1.0);
             ui.add_space(16.0);
             ui.label(
-                RichText::new("РЈСЃС‚Р°РЅРѕРІРєР° Winger Dash")
+                RichText::new("Установка Winger Dash")
                     .font(Weight::Black.font(32.0))
                     .color(theme::TEXT),
             );
             ui.add_space(4.0);
             ui.label(
-                RichText::new(format!("Р›Р°СѓРЅС‡РµСЂ РґР»СЏ Windows В· РІРµСЂСЃРёСЏ {APP_VERSION}"))
+                RichText::new(format!("Лаунчер для Windows · версия {APP_VERSION}"))
                     .font(Weight::Medium.font(15.0))
                     .color(theme::PRIMARY),
             );
             ui.add_space(14.0);
             ui.label(
                 RichText::new(
-                    "РЈСЃС‚Р°РЅРѕРІС‰РёРє РїРѕР»РѕР¶РёС‚ Р»Р°СѓРЅС‡РµСЂ РІ РїР°РїРєСѓ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ, СЃРѕР·РґР°СЃС‚ СЏСЂР»С‹РєРё РІ РјРµРЅСЋ В«РџСѓСЃРєВ» Рё РЅР° СЂР°Р±РѕС‡РµРј СЃС‚РѕР»Рµ Рё Р·Р°СЂРµРіРёСЃС‚СЂРёСЂСѓРµС‚ РїСЂРѕРіСЂР°РјРјСѓ РІ СЃРёСЃС‚РµРјРµ.",
+                    "Установщик положит лаунчер в папку пользователя, создаст ярлыки в меню «Пуск» и на рабочем столе и зарегистрирует программу в системе.",
                 )
                 .font(Weight::Regular.font(14.0))
                 .color(theme::TEXT_DIM),
             );
         });
-        let (next, cancel) = footer(ui, rect, "Р”Р°Р»РµРµ", Icon::ArrowRight, Some("РћС‚РјРµРЅР°"), true);
+        let (next, cancel) = footer(ui, rect, "Далее", Icon::ArrowRight, Some("Отмена"), true);
         if next {
             act.next = true;
         }
@@ -133,13 +133,13 @@ impl InstallerApp {
 
     fn step_location(&mut self, ui: &mut Ui, rect: Rect, act: &mut StepAct) {
         ui.label(
-            RichText::new("РљСѓРґР° СѓСЃС‚Р°РЅРѕРІРёС‚СЊ Р»Р°СѓРЅС‡РµСЂ?")
+            RichText::new("Куда установить лаунчер?")
                 .font(Weight::Bold.font(26.0))
                 .color(theme::TEXT),
         );
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Р’С‹Р±РµСЂРёС‚Рµ РїР°РїРєСѓ РґР»СЏ СѓСЃС‚Р°РЅРѕРІРєРё. РџРѕ СѓРјРѕР»С‡Р°РЅРёСЋ СЌС‚Рѕ РїР°РїРєР° РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ.")
+            RichText::new("Выберите папку для установки. По умолчанию это папка пользователя.")
                 .font(Weight::Regular.font(14.0))
                 .color(theme::TEXT_DIM),
         );
@@ -155,19 +155,19 @@ impl InstallerApp {
                         .desired_width(f32::INFINITY)
                         .font(Weight::Medium.font(15.0))
                         .text_color(theme::TEXT)
-                        .hint_text("РџР°РїРєР° СѓСЃС‚Р°РЅРѕРІРєРё"),
+                        .hint_text("Папка установки"),
                 );
             });
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if TonalButton::new("inst-browse", "РћР±Р·РѕСЂвЂ¦")
+            if TonalButton::new("inst-browse", "Обзор…")
                 .icon(Icon::Folder)
                 .size(150.0, 42.0)
                 .show(ui)
                 .clicked()
             {
                 if let Some(dir) = rfd::FileDialog::new()
-                    .set_title("Р’С‹Р±РµСЂРёС‚Рµ РїР°РїРєСѓ СѓСЃС‚Р°РЅРѕРІРєРё")
+                    .set_title("Выберите папку установки")
                     .pick_folder()
                 {
                     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -178,7 +178,7 @@ impl InstallerApp {
                     };
                 }
             }
-            if TonalButton::new("inst-default", "РџРѕ СѓРјРѕР»С‡Р°РЅРёСЋ")
+            if TonalButton::new("inst-default", "По умолчанию")
                 .icon(Icon::Refresh)
                 .size(196.0, 42.0)
                 .show(ui)
@@ -191,7 +191,7 @@ impl InstallerApp {
         let dest_path = PathBuf::from(self.dest.trim());
         ui.label(
             RichText::new(format!(
-                "Р›Р°СѓРЅС‡РµСЂ Р±СѓРґРµС‚ СѓСЃС‚Р°РЅРѕРІР»РµРЅ РІ: {}",
+                "Лаунчер будет установлен в: {}",
                 dest_path.join(backend::EXE_NAME).display()
             ))
             .font(Weight::Regular.font(13.0))
@@ -206,7 +206,7 @@ impl InstallerApp {
             );
         }
 
-        let (primary, secondary) = footer(ui, rect, "РЈСЃС‚Р°РЅРѕРІРёС‚СЊ", Icon::Download, Some("РќР°Р·Р°Рґ"), true);
+        let (primary, secondary) = footer(ui, rect, "Установить", Icon::Download, Some("Назад"), true);
         if primary {
             match self.validate_dest() {
                 Ok(dir) => {
@@ -245,7 +245,7 @@ impl InstallerApp {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("РЈСЃС‚Р°РЅРѕРІРєР° Winger Dash Launcher")
+                        RichText::new("Установка Winger Dash Launcher")
                             .font(Weight::Regular.font(13.0))
                             .color(theme::TEXT_FAINT),
                     );
@@ -261,7 +261,7 @@ impl InstallerApp {
             None => {
                 ui.add_space(26.0);
                 ui.label(
-                    RichText::new("РќРµ СѓРґР°Р»РѕСЃСЊ СѓСЃС‚Р°РЅРѕРІРёС‚СЊ")
+                    RichText::new("Не удалось установить")
                         .font(Weight::Bold.font(26.0))
                         .color(theme::TEXT),
                 );
@@ -273,7 +273,7 @@ impl InstallerApp {
                             .color(theme::ERROR),
                     );
                 }
-                let (retry, cancel) = footer(ui, rect, "РџРѕРІС‚РѕСЂРёС‚СЊ", Icon::Refresh, Some("Р—Р°РєСЂС‹С‚СЊ"), true);
+                let (retry, cancel) = footer(ui, rect, "Повторить", Icon::Refresh, Some("Закрыть"), true);
                 if retry {
                     act.retry = true;
                 }
@@ -302,14 +302,14 @@ impl InstallerApp {
             }
             ui.add_space(12.0);
             ui.label(
-                RichText::new("РЈСЃС‚Р°РЅРѕРІРєР° Р·Р°РІРµСЂС€РµРЅР°")
+                RichText::new("Установка завершена")
                     .font(Weight::Black.font(30.0))
                     .color(theme::TEXT),
             );
             ui.add_space(6.0);
             ui.label(
                 RichText::new(format!(
-                    "Winger Dash Launcher СѓСЃС‚Р°РЅРѕРІР»РµРЅ РІ {}",
+                    "Winger Dash Launcher установлен в {}",
                     snap.dir.display()
                 ))
                 .font(Weight::Regular.font(14.0))
@@ -322,7 +322,7 @@ impl InstallerApp {
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.label(
-                        RichText::new("Р—Р°РїСѓСЃС‚РёС‚СЊ Р»Р°СѓРЅС‡РµСЂ")
+                        RichText::new("Запустить лаунчер")
                             .font(Weight::Medium.font(15.0))
                             .color(theme::TEXT),
                     );
@@ -334,7 +334,7 @@ impl InstallerApp {
                 },
             );
         });
-        let (finish, _) = footer(ui, rect, "Р—Р°РІРµСЂС€РёС‚СЊ", Icon::Check, None, true);
+        let (finish, _) = footer(ui, rect, "Завершить", Icon::Check, None, true);
         if finish {
             act.finish = true;
         }
@@ -358,7 +358,7 @@ impl eframe::App for InstallerApp {
             .exact_height(46.0)
             .frame(egui::Frame::new().fill(theme::BG))
             .show(ctx, |ui| {
-                title_action = widgets::title_bar(ctx, ui, &self.logo, "РЈСЃС‚Р°РЅРѕРІРєР° Winger Dash", 46.0, true);
+                title_action = widgets::title_bar(ctx, ui, &self.logo, "Установка Winger Dash", 46.0, true);
             });
         if title_action.close {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -559,13 +559,13 @@ fn main() -> eframe::Result<()> {
             .with_resizable(false)
             .with_decorations(false)
             .with_transparent(false)
-            .with_title("РЈСЃС‚Р°РЅРѕРІРєР° Winger Dash")
+            .with_title("Установка Winger Dash")
             .with_icon(wdps_ui::app_icon()),
         ..Default::default()
     };
 
     eframe::run_native(
-        "РЈСЃС‚Р°РЅРѕРІРєР° Winger Dash",
+        "Установка Winger Dash",
         options,
         Box::new(move |cc| {
             Ok(Box::new(InstallerApp::new(cc, shared.clone())) as Box<dyn eframe::App>)

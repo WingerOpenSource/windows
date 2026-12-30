@@ -1,4 +1,4 @@
-﻿//! Main launcher window: Material Expressive 3 interface on top of egui.
+//! Main launcher window: Material Expressive 3 interface on top of egui.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -178,14 +178,14 @@ impl LauncherApp {
         painter.text(
             pos2(cx, title_y + 31.0),
             Align2::CENTER_CENTER,
-            "Р›Р°СѓРЅС‡РµСЂ РґР»СЏ Windows",
+            "Лаунчер для Windows",
             Weight::Medium.font(15.0),
             theme::TEXT_DIM,
         );
 
-        // Version + "РџСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ" row, centered.
+        // Version + "Проверить обновления" row, centered.
         let row_y = title_y + 76.0;
-        let ver_text = format!("Р’РµСЂСЃРёСЏ {}", LAUNCHER_VERSION);
+        let ver_text = format!("Версия {}", LAUNCHER_VERSION);
         let ver_galley = painter.layout_no_wrap(ver_text, Weight::SemiBold.font(15.0), theme::TEXT_DIM);
         let btn_w = 218.0;
         let btn_h = 42.0;
@@ -206,9 +206,9 @@ impl LauncherApp {
         );
         let checking = matches!(snap.update, UpdateState::Checking);
         let upd_label = if checking {
-            "РџСЂРѕРІРµСЂСЏРµРјвЂ¦"
+            "Проверяем…"
         } else {
-            "РџСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ"
+            "Проверить обновления"
         };
         let upd_resp = ui
             .scope_builder(UiBuilder::new().max_rect(upd_rect), |ui| {
@@ -232,7 +232,7 @@ impl LauncherApp {
                 painter.text(
                     pos2(cx, msg_y),
                     Align2::CENTER_CENTER,
-                    format!("РЈ РІР°СЃ РїРѕСЃР»РµРґРЅСЏСЏ РІРµСЂСЃРёСЏ В· v{v}"),
+                    format!("У вас последняя версия · v{v}"),
                     Weight::Medium.font(14.0),
                     theme::TEXT_DIM,
                 );
@@ -241,7 +241,7 @@ impl LauncherApp {
                 painter.text(
                     pos2(cx, msg_y),
                     Align2::CENTER_CENTER,
-                    format!("Р”РѕСЃС‚СѓРїРЅРѕ РѕР±РЅРѕРІР»РµРЅРёРµ v{version}"),
+                    format!("Доступно обновление v{version}"),
                     Weight::SemiBold.font(15.5),
                     theme::PRIMARY,
                 );
@@ -249,7 +249,7 @@ impl LauncherApp {
                 let url = url.clone();
                 let r = ui
                     .scope_builder(UiBuilder::new().max_rect(dl_rect), |ui| {
-                        TonalButton::new("wdps-open-release", "РћС‚РєСЂС‹С‚СЊ СЂРµР»РёР·")
+                        TonalButton::new("wdps-open-release", "Открыть релиз")
                             .icon(Icon::OpenExternal)
                             .size(196.0, 38.0)
                             .accent(theme::PRIMARY)
@@ -264,7 +264,7 @@ impl LauncherApp {
                 painter.text(
                     pos2(cx, msg_y),
                     Align2::CENTER_CENTER,
-                    "РќРµ СѓРґР°Р»РѕСЃСЊ РїСЂРѕРІРµСЂРёС‚СЊ РѕР±РЅРѕРІР»РµРЅРёСЏ",
+                    "Не удалось проверить обновления",
                     Weight::Medium.font(14.0),
                     theme::YELLOW,
                 );
@@ -338,7 +338,7 @@ impl LauncherApp {
         {
             if task.kind == TaskKind::Delete {
                 (
-                    "РЈРґР°Р»РµРЅРёРµвЂ¦",
+                    "Удаление…",
                     Icon::Trash,
                     theme::YELLOW,
                     theme::ON_YELLOW,
@@ -347,7 +347,7 @@ impl LauncherApp {
                 )
             } else {
                 (
-                    "РћСЃС‚Р°РЅРѕРІРёС‚СЊ",
+                    "Остановить",
                     Icon::Pause,
                     theme::YELLOW,
                     theme::ON_YELLOW,
@@ -357,7 +357,7 @@ impl LauncherApp {
             }
         } else if running {
             (
-                "РћСЃС‚Р°РЅРѕРІРёС‚СЊ",
+                "Остановить",
                 Icon::Stop,
                 theme::RED,
                 theme::ON_RED,
@@ -366,7 +366,7 @@ impl LauncherApp {
             )
         } else if snap.installed {
             (
-                "РРіСЂР°С‚СЊ",
+                "Играть",
                 Icon::Play,
                 theme::GREEN,
                 theme::ON_GREEN,
@@ -375,7 +375,7 @@ impl LauncherApp {
             )
         } else {
             (
-                "РЈСЃС‚Р°РЅРѕРІРёС‚СЊ",
+                "Установить",
                 Icon::Download,
                 theme::BLUE,
                 theme::ON_BLUE,
@@ -474,14 +474,14 @@ impl LauncherApp {
         modal_shell(ctx, e, |ui| {
             ui.set_width(500.0);
             ui.label(
-                RichText::new("Р’С‹Р±РµСЂРёС‚Рµ РґРёСЃРє РґР»СЏ СѓСЃС‚Р°РЅРѕРІРєРё")
+                RichText::new("Выберите диск для установки")
                     .font(Weight::Bold.font(24.0))
                     .color(theme::TEXT),
             );
             ui.add_space(2.0);
             ui.label(
                 RichText::new(format!(
-                    "РРіСЂР° Р±СѓРґРµС‚ СѓСЃС‚Р°РЅРѕРІР»РµРЅР° РІ РїР°РїРєСѓ В«{INSTALL_DIR_NAME}В» РЅР° РІС‹Р±СЂР°РЅРЅРѕРј РґРёСЃРєРµ."
+                    "Игра будет установлена в папку «{INSTALL_DIR_NAME}» на выбранном диске."
                 ))
                 .font(Weight::Regular.font(13.5))
                 .color(theme::TEXT_DIM),
@@ -489,7 +489,7 @@ impl LauncherApp {
             ui.add_space(14.0);
             if drives.is_empty() {
                 ui.label(
-                    RichText::new("РќРµ РЅР°Р№РґРµРЅРѕ РЅРё РѕРґРЅРѕРіРѕ Р»РѕРєР°Р»СЊРЅРѕРіРѕ РґРёСЃРєР°")
+                    RichText::new("Не найдено ни одного локального диска")
                         .font(Weight::Medium.font(14.0))
                         .color(theme::ERROR),
                 );
@@ -504,14 +504,14 @@ impl LauncherApp {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    confirm = ExpressiveButton::new("wdps-drive-install", "РЈСЃС‚Р°РЅРѕРІРёС‚СЊ")
+                    confirm = ExpressiveButton::new("wdps-drive-install", "Установить")
                         .icon(Icon::Download)
                         .size(184.0, 46.0)
                         .colors(theme::BLUE, theme::ON_BLUE)
                         .enabled(!drives.is_empty())
                         .show(ui)
                         .clicked();
-                    cancel = TonalButton::new("wdps-drive-cancel", "РћС‚РјРµРЅР°")
+                    cancel = TonalButton::new("wdps-drive-cancel", "Отмена")
                         .size(128.0, 46.0)
                         .show(ui)
                         .clicked();
@@ -591,7 +591,7 @@ impl LauncherApp {
                         ui.set_max_width(452.0);
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("РќР°СЃС‚СЂРѕР№РєРё")
+                                RichText::new("Настройки")
                                     .font(Weight::Bold.font(24.0))
                                     .color(theme::TEXT),
                             );
@@ -616,7 +616,7 @@ impl LauncherApp {
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.label(
-                                    RichText::new("Р¤Р›РђР“Р Р—РђРџРЈРЎРљРђ")
+                                    RichText::new("ФЛАГИ ЗАПУСКА")
                                         .font(Weight::SemiBold.font(12.0))
                                         .color(theme::PRIMARY),
                                 );
@@ -627,7 +627,7 @@ impl LauncherApp {
                                     ui,
                                     Id::new("wdps-flag-noboarder"),
                                     "-noboarder",
-                                    "Р—Р°РїСѓСЃРєР°С‚СЊ РІ РѕРєРЅРµ Р±РµР· СЂР°РјРѕРє РЅР° РІРµСЃСЊ СЌРєСЂР°РЅ",
+                                    "Запускать в окне без рамок на весь экран",
                                     &mut nb,
                                 ) {
                                     toggle_nb = true;
@@ -637,7 +637,7 @@ impl LauncherApp {
                                     ui,
                                     Id::new("wdps-flag-fixwindow"),
                                     "-fixwindow",
-                                    "Р§РёРЅРёС‚ РѕРєРЅРѕ: РїРѕСЃР»Рµ Alt+Tab РёРіСЂР° РЅРµ СѓС…РѕРґРёС‚ РІ СѓРіРѕР» Рё РЅРѕСЂРјР°Р»СЊРЅРѕ СЂР°Р·РІРѕСЂР°С‡РёРІР°РµС‚СЃСЏ",
+                                    "Чинит окно: после Alt+Tab игра не уходит в угол и нормально разворачивается",
                                     &mut fw,
                                 ) {
                                     toggle_fw = true;
@@ -645,14 +645,14 @@ impl LauncherApp {
                                 ui.add_space(18.0);
 
                                 ui.label(
-                                    RichText::new("РџРђРџРљРђ РЈРЎРўРђРќРћР’РљР Р РџР•Р Р•РЈРЎРўРђРќРћР’РљРђ")
+                                    RichText::new("ПАПКА УСТАНОВКИ И ПЕРЕУСТАНОВКА")
                                         .font(Weight::SemiBold.font(12.0))
                                         .color(theme::PRIMARY),
                                 );
                                 ui.add_space(2.0);
                                 ui.label(
                                     RichText::new(format!(
-                                        "РЎРµР№С‡Р°СЃ: {}",
+                                        "Сейчас: {}",
                                         snap.cfg.install_dir().display()
                                     ))
                                     .font(Weight::Regular.font(13.5))
@@ -682,9 +682,9 @@ impl LauncherApp {
                                 ui.add_space(4.0);
                                 ui.horizontal(|ui| {
                                     let label = if snap.installed {
-                                        "РџРµСЂРµСѓСЃС‚Р°РЅРѕРІРёС‚СЊ"
+                                        "Переустановить"
                                     } else {
-                                        "Р’С‹Р±СЂР°С‚СЊ РґРёСЃРє"
+                                        "Выбрать диск"
                                     };
                                     if ExpressiveButton::new("wdps-relocate-btn", label)
                                         .icon(Icon::Folder)
@@ -700,7 +700,7 @@ impl LauncherApp {
                                 ui.add_space(6.0);
                                 ui.label(
                                     RichText::new(
-                                        "Р•СЃР»Рё РїРµСЂРµРЅРµСЃС‚Рё С„Р°Р№Р»С‹ РЅРµ РїРѕР»СѓС‡РёС‚СЃСЏ, РёРіСЂР° СѓРґР°Р»РёС‚СЃСЏ СЃ РїСЂРµР¶РЅРµРіРѕ РґРёСЃРєР° Рё Р·Р°РіСЂСѓР·РёС‚СЃСЏ Р·Р°РЅРѕРІРѕ РЅР° РІС‹Р±СЂР°РЅРЅС‹Р№.",
+                                        "Если перенести файлы не получится, игра удалится с прежнего диска и загрузится заново на выбранный.",
                                     )
                                     .font(Weight::Regular.font(12.5))
                                     .color(theme::TEXT_FAINT),
@@ -708,19 +708,19 @@ impl LauncherApp {
                                 ui.add_space(18.0);
 
                                 ui.label(
-                                    RichText::new("РЈР”РђР›Р•РќРР•")
+                                    RichText::new("УДАЛЕНИЕ")
                                         .font(Weight::SemiBold.font(12.0))
                                         .color(theme::PRIMARY),
                                 );
                                 ui.add_space(2.0);
                                 ui.label(
-                                    RichText::new("РџРѕР»РЅРѕСЃС‚СЊСЋ СѓРґР°Р»РёС‚СЊ С„Р°Р№Р»С‹ РёРіСЂС‹ СЃ РґРёСЃРєР°.")
+                                    RichText::new("Полностью удалить файлы игры с диска.")
                                         .font(Weight::Regular.font(13.5))
                                         .color(theme::TEXT_DIM),
                                 );
                                 ui.add_space(8.0);
                                 ui.horizontal(|ui| {
-                                    if ExpressiveButton::new("wdps-delete-btn", "РЈРґР°Р»РёС‚СЊ РёРіСЂСѓ")
+                                    if ExpressiveButton::new("wdps-delete-btn", "Удалить игру")
                                         .icon(Icon::Trash)
                                         .size(232.0, 46.0)
                                         .colors(theme::ERROR_CONTAINER, theme::ON_ERROR_CONTAINER)
@@ -741,7 +741,7 @@ impl LauncherApp {
                         ui.add_space(4.0);
                         ui.label(
                             RichText::new(format!(
-                                "Winger Dash Launcher v{LAUNCHER_VERSION} В· WingerOpenSource"
+                                "Winger Dash Launcher v{LAUNCHER_VERSION} · WingerOpenSource"
                             ))
                             .font(Weight::Regular.font(12.0))
                             .color(theme::TEXT_FAINT),
@@ -783,14 +783,14 @@ impl LauncherApp {
         modal_shell(ctx, e, |ui| {
             ui.set_width(420.0);
             ui.label(
-                RichText::new("РЈРґР°Р»РёС‚СЊ РёРіСЂСѓ?")
+                RichText::new("Удалить игру?")
                     .font(Weight::Bold.font(24.0))
                     .color(theme::TEXT),
             );
             ui.add_space(8.0);
             ui.label(
                 RichText::new(format!(
-                    "Р’СЃРµ С„Р°Р№Р»С‹ РёРіСЂС‹ РІ РїР°РїРєРµ {dir} Р±СѓРґСѓС‚ СѓРґР°Р»РµРЅС‹ Р±РµР· РІРѕР·РјРѕР¶РЅРѕСЃС‚Рё РІРѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРёСЏ."
+                    "Все файлы игры в папке {dir} будут удалены без возможности восстановления."
                 ))
                 .font(Weight::Regular.font(14.5))
                 .color(theme::TEXT_DIM),
@@ -798,13 +798,13 @@ impl LauncherApp {
             ui.add_space(20.0);
             ui.horizontal(|ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    confirmed = ExpressiveButton::new("wdps-confirm-delete-yes", "РЈРґР°Р»РёС‚СЊ")
+                    confirmed = ExpressiveButton::new("wdps-confirm-delete-yes", "Удалить")
                         .icon(Icon::Trash)
                         .size(160.0, 46.0)
                         .colors(theme::ERROR_CONTAINER, theme::ON_ERROR_CONTAINER)
                         .show(ui)
                         .clicked();
-                    cancel = TonalButton::new("wdps-confirm-delete-no", "РћС‚РјРµРЅР°")
+                    cancel = TonalButton::new("wdps-confirm-delete-no", "Отмена")
                         .size(120.0, 46.0)
                         .show(ui)
                         .clicked();
@@ -856,7 +856,7 @@ impl LauncherApp {
                         .color(theme::TEXT_DIM),
                 );
                 ui.add_space(22.0);
-                ok = ExpressiveButton::new("wdps-error-ok", "РџРѕРЅСЏС‚РЅРѕ")
+                ok = ExpressiveButton::new("wdps-error-ok", "Понятно")
                     .icon(Icon::Check)
                     .size(196.0, 46.0)
                     .show(ui)
@@ -1008,18 +1008,18 @@ fn drive_card(ui: &mut Ui, id: Id, d: &DriveInfo, selected: bool) -> egui::Respo
     painter.text(
         pos2(rect.left() + 76.0, rect.center().y - 11.0),
         Align2::LEFT_CENTER,
-        format!("Р”РёСЃРє {}:", d.letter),
+        format!("Диск {}:", d.letter),
         Weight::SemiBold.font(16.5),
         theme::TEXT,
     );
     let sub = if d.total > 0 {
         format!(
-            "РЎРІРѕР±РѕРґРЅРѕ {} РёР· {}",
+            "Свободно {} из {}",
             config::format_bytes(d.free),
             config::format_bytes(d.total)
         )
     } else {
-        "РќРµС‚ РґРѕСЃС‚СѓРїР°".to_owned()
+        "Нет доступа".to_owned()
     };
     painter.text(
         pos2(rect.left() + 76.0, rect.center().y + 12.0),

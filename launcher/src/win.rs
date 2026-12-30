@@ -1,4 +1,4 @@
-﻿//! Windows specific helpers: process monitoring, killing, window fixing and disk info.
+//! Windows specific helpers: process monitoring, killing, window fixing and disk info.
 
 use std::path::Path;
 

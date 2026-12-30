@@ -1,4 +1,4 @@
-﻿//! Installer backend: tasks, shortcuts, registry entries and uninstall support.
+//! Installer backend: tasks, shortcuts, registry entries and uninstall support.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -92,7 +92,7 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         s.error = None;
         if !payload::is_valid_payload(payload::LAUNCHER_EXE) {
             s.error = Some(
-                "Р’ СѓСЃС‚Р°РЅРѕРІС‰РёРє РЅРµ РІСЃС‚СЂРѕРµРЅ Р»Р°СѓРЅС‡РµСЂ. РЎРєР°С‡Р°Р№С‚Рµ WingerDashSetup.exe РёР· СЂРµР»РёР·Р° РЅР° GitHub."
+                "В установщик не встроен лаунчер. Скачайте WingerDashSetup.exe из релиза на GitHub."
                     .to_owned(),
             );
             s.installing = false;
@@ -100,7 +100,7 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
             return;
         }
         s.task = Some(Task {
-            title: "РџРѕРґРіРѕС‚РѕРІРєР°вЂ¦".into(),
+            title: "Подготовка…".into(),
             detail: String::new(),
             fraction: 0.0,
             cancel: Arc::new(AtomicBool::new(false)),
@@ -116,42 +116,42 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         let result: Result<(), String> = (|| {
             let steps = 5.0;
             update_task(&shared2, &ctx, |t| {
-                t.title = "РЎРѕР·РґР°РЅРёРµ РїР°РїРєРёвЂ¦".into();
+                t.title = "Создание папки…".into();
                 t.detail = dir.display().to_string();
                 t.fraction = 0.05;
             });
             std::thread::sleep(std::time::Duration::from_millis(240));
             fs::create_dir_all(&dir).map_err(|e| {
-                format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", dir.display())
+                format!("Не удалось создать папку {}: {e}", dir.display())
             })?;
 
             update_task(&shared2, &ctx, |t| {
-                t.title = "РљРѕРїРёСЂРѕРІР°РЅРёРµ С„Р°Р№Р»РѕРІ Р»Р°СѓРЅС‡РµСЂР°вЂ¦".into();
+                t.title = "Копирование файлов лаунчера…".into();
                 t.detail = exe_path(&dir).display().to_string();
                 t.fraction = 1.0 / steps;
             });
             std::thread::sleep(std::time::Duration::from_millis(260));
             payload::write_payload(&exe_path(&dir)).map_err(|e| {
-                format!("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїРёСЃР°С‚СЊ С„Р°Р№Р»: {e}")
+                format!("Не удалось записать файл: {e}")
             })?;
 
             update_task(&shared2, &ctx, |t| {
-                t.title = "РЎРѕР·РґР°РЅРёРµ СЏСЂР»С‹РєРѕРІвЂ¦".into();
-                t.detail = "РњРµРЅСЋ В«РџСѓСЃРєВ»".into();
+                t.title = "Создание ярлыков…".into();
+                t.detail = "Меню «Пуск»".into();
                 t.fraction = 2.0 / steps;
             });
             std::thread::sleep(std::time::Duration::from_millis(260));
             if let Some(sm) = start_menu_dir() {
                 create_shortcut(&sm.join("Winger Dash.lnk"), &exe_path(&dir), "Winger Dash")?;
                 create_shortcut(
-                    &sm.join("РЈРґР°Р»РёС‚СЊ Winger Dash.lnk"),
+                    &sm.join("Удалить Winger Dash.lnk"),
                     &exe_path(&dir),
                     "Winger Dash",
                 )?;
             }
             if desktop {
                 update_task(&shared2, &ctx, |t| {
-                    t.title = "РЎРѕР·РґР°РЅРёРµ СЏСЂР»С‹РєР° РЅР° СЂР°Р±РѕС‡РµРј СЃС‚РѕР»РµвЂ¦".into();
+                    t.title = "Создание ярлыка на рабочем столе…".into();
                     t.detail = "Winger Dash.lnk".into();
                     t.fraction = 3.0 / steps;
                 });
@@ -161,16 +161,16 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
             }
 
             update_task(&shared2, &ctx, |t| {
-                t.title = "Р РµРіРёСЃС‚СЂР°С†РёСЏ РІ СЃРёСЃС‚РµРјРµвЂ¦".into();
-                t.detail = "В«РЈСЃС‚Р°РЅРѕРІРєР° Рё СѓРґР°Р»РµРЅРёРµ РїСЂРѕРіСЂР°РјРјВ»".into();
+                t.title = "Регистрация в системе…".into();
+                t.detail = "«Установка и удаление программ»".into();
                 t.fraction = 4.0 / steps;
             });
             std::thread::sleep(std::time::Duration::from_millis(260));
             write_registry(&dir)?;
 
             update_task(&shared2, &ctx, |t| {
-                t.title = "Р—Р°РІРµСЂС€РµРЅРёРµ СѓСЃС‚Р°РЅРѕРІРєРёвЂ¦".into();
-                t.detail = "Р“РѕС‚РѕРІРѕ".into();
+                t.title = "Завершение установки…".into();
+                t.detail = "Готово".into();
                 t.fraction = 1.0;
             });
             std::thread::sleep(std::time::Duration::from_millis(320));
@@ -198,7 +198,7 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
 /// Creates a .lnk via a temporary PowerShell script (no COM bindings needed).
 fn create_shortcut(lnk: &Path, exe: &Path, name: &str) -> Result<(), String> {
     if let Some(parent) = lnk.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку {}: {e}", parent.display()))?;
     }
     let script = format!(
         "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('{}'); $s.TargetPath = '{}'; $s.WorkingDirectory = '{}'; $s.IconLocation = '{}'; $s.Description = '{}'; $s.Save()",
@@ -209,7 +209,7 @@ fn create_shortcut(lnk: &Path, exe: &Path, name: &str) -> Result<(), String> {
         name.replace('\'', "''"),
     );
     let temp = std::env::temp_dir().join(format!("wdps-shortcut-{}.ps1", std::process::id()));
-    fs::write(&temp, script).map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїРёСЃР°С‚СЊ СЃРєСЂРёРїС‚ СЏСЂР»С‹РєР°: {e}"))?;
+    fs::write(&temp, script).map_err(|e| format!("Не удалось записать скрипт ярлыка: {e}"))?;
     let out = std::process::Command::new("powershell")
         .args([
             "-NoProfile",
@@ -220,13 +220,13 @@ fn create_shortcut(lnk: &Path, exe: &Path, name: &str) -> Result<(), String> {
             &temp.to_string_lossy(),
         ])
         .output()
-        .map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїСѓСЃС‚РёС‚СЊ PowerShell РґР»СЏ СЏСЂР»С‹РєР°: {e}"))?;
+        .map_err(|e| format!("Не удалось запустить PowerShell для ярлыка: {e}"))?;
     let _ = fs::remove_file(&temp);
     if out.status.success() {
         Ok(())
     } else {
         Err(format!(
-            "РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ СЏСЂР»С‹Рє {}: {}",
+            "Не удалось создать ярлык {}: {}",
             lnk.display(),
             String::from_utf16_lossy(
                 &out.stderr
@@ -251,12 +251,12 @@ fn write_registry(dir: &Path) -> Result<(), String> {
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let (key, _) = hkcu
         .create_subkey(uninstall_reg_path())
-        .map_err(|e| format!("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїРёСЃР°С‚СЊ СЂРµРµСЃС‚СЂ: {e}"))?;
+        .map_err(|e| format!("Не удалось записать реестр: {e}"))?;
     let exe = exe_path(dir);
     let size_kb = fs::metadata(&exe).map(|m| (m.len() / 1024) as u32).unwrap_or(0);
     key.set_value("DisplayName", &APP_NAME)
         .map_err(|e| e.to_string())?;
-    key.set_value("DisplayVersion", &"1.0")
+    key.set_value("DisplayVersion", &"1.1")
         .map_err(|e| e.to_string())?;
     key.set_value("Publisher", &"WingerOpenSource")
         .map_err(|e| e.to_string())?;
