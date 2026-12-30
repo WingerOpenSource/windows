@@ -1,4 +1,4 @@
-//! Windows specific helpers: process monitoring, killing, window fixing and disk info.
+﻿//! Windows specific helpers: process monitoring, killing, window fixing and disk info.
 
 use std::path::Path;
 
@@ -7,7 +7,7 @@ use std::path::Path;
 pub fn find_pids_by_name(exe_name: &str) -> Vec<u32> {
     use std::mem::size_of;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Threading::{
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
         TH32CS_SNAPPROCESS,
     };
@@ -196,11 +196,11 @@ pub fn run_window_watchdog(
             unsafe {
                 let w = GetSystemMetrics(SM_CXSCREEN);
                 let hgt = GetSystemMetrics(SM_CYSCREEN);
-                let style = GetWindowLongW(h, GWL_STYLE);
+                let style = GetWindowLongW(h, GWL_STYLE) as u32;
                 let new_style = (style & !(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU))
                     | WS_POPUP
                     | WS_VISIBLE;
-                SetWindowLongW(h, GWL_STYLE, new_style);
+                SetWindowLongW(h, GWL_STYLE, new_style as i32);
                 SetWindowPos(h, HWND_TOP, 0, 0, w, hgt, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
             }
         }

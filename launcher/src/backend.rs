@@ -1,4 +1,4 @@
-//! Background workers: download from Google Drive, extraction, installation,
+﻿//! Background workers: download from Google Drive, extraction, installation,
 //! relocation (with re-download fallback), deletion, launching and updates.
 
 use std::io::{Read, Write};
@@ -154,11 +154,11 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context, drive: Stri
         s.task = Some(Task {
             kind: TaskKind::Download,
             title: if reinstall {
-                "Переустановка игры…".into()
+                "РџРµСЂРµСѓСЃС‚Р°РЅРѕРІРєР° РёРіСЂС‹вЂ¦".into()
             } else {
-                "Загрузка игры…".into()
+                "Р—Р°РіСЂСѓР·РєР° РёРіСЂС‹вЂ¦".into()
             },
-            detail: "Подключение к серверу…".into(),
+            detail: "РџРѕРґРєР»СЋС‡РµРЅРёРµ Рє СЃРµСЂРІРµСЂСѓвЂ¦".into(),
             fraction: None,
             cancel: cancel.clone(),
         });
@@ -198,14 +198,14 @@ fn install_worker(
             std::fs::remove_dir_all(&dir).map_err(|e| {
                 fail(
                     errors::FAKE_DISC,
-                    format!("Не удалось очистить папку {}: {e}", dir.display()),
+                    format!("РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‡РёСЃС‚РёС‚СЊ РїР°РїРєСѓ {}: {e}", dir.display()),
                 )
             })?;
         }
         std::fs::create_dir_all(&dir).map_err(|e| {
             fail(
                 errors::FAKE_DISC,
-                format!("Не удалось создать папку {}: {e}", dir.display()),
+                format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", dir.display()),
             )
         })?;
         download_archive(&ctx, &shared, &dir, &zip_path, &cancel)?;
@@ -227,7 +227,7 @@ fn install_worker(
                 let mut s = shared.lock().unwrap();
                 s.task = None;
                 s.installed = s.cfg.is_installed();
-                s.show_toast(format!("Игра установлена, но не запустилась: {}", e.detail), ToastKind::Error);
+                s.show_toast(format!("РРіСЂР° СѓСЃС‚Р°РЅРѕРІР»РµРЅР°, РЅРѕ РЅРµ Р·Р°РїСѓСЃС‚РёР»Р°СЃСЊ: {}", e.detail), ToastKind::Error);
             }
             ctx.request_repaint();
             return Ok(());
@@ -241,9 +241,9 @@ fn install_worker(
             s.task = None;
             s.installed = s.cfg.is_installed();
             let text = if reinstall {
-                format!("Игра переустановлена на диск {drive}")
+                format!("РРіСЂР° РїРµСЂРµСѓСЃС‚Р°РЅРѕРІР»РµРЅР° РЅР° РґРёСЃРє {drive}")
             } else {
-                "Игра установлена и запущена".to_owned()
+                "РРіСЂР° СѓСЃС‚Р°РЅРѕРІР»РµРЅР° Рё Р·Р°РїСѓС‰РµРЅР°".to_owned()
             };
             s.show_toast(text, ToastKind::Success);
         }
@@ -252,7 +252,7 @@ fn install_worker(
             let mut s = shared.lock().unwrap();
             s.task = None;
             s.installed = s.cfg.is_installed();
-            s.show_toast("Загрузка остановлена", ToastKind::Info);
+            s.show_toast("Р—Р°РіСЂСѓР·РєР° РѕСЃС‚Р°РЅРѕРІР»РµРЅР°", ToastKind::Info);
         }
         Err(WorkerAbort::Failed(e)) => {
             set_error_and_finish(&shared, &ctx, e, Some(&dir));
@@ -279,7 +279,7 @@ fn build_client() -> Result<reqwest::blocking::Client, WorkerAbort> {
         .connect_timeout(Duration::from_secs(25))
         .redirect(reqwest::redirect::Policy::limited(10))
         .build()
-        .map_err(|e| fail(errors::INVALID_SERVER, format!("HTTP клиент: {e}")))
+        .map_err(|e| fail(errors::INVALID_SERVER, format!("HTTP РєР»РёРµРЅС‚: {e}")))
 }
 
 fn download_archive(
@@ -293,11 +293,11 @@ fn download_archive(
     let mut resp = client
         .get(GAME_DOWNLOAD_URL)
         .send()
-        .map_err(|e| fail(errors::INVALID_SERVER, format!("Нет связи с сервером: {e}")))?;
+        .map_err(|e| fail(errors::INVALID_SERVER, format!("РќРµС‚ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј: {e}")))?;
     if !resp.status().is_success() {
         return Err(fail(
             errors::INVALID_SERVER,
-            format!("Сервер ответил кодом {}", resp.status().as_u16()),
+            format!("РЎРµСЂРІРµСЂ РѕС‚РІРµС‚РёР» РєРѕРґРѕРј {}", resp.status().as_u16()),
         ));
     }
 
@@ -315,7 +315,7 @@ fn download_archive(
         if confirm.is_empty() {
             return Err(fail(
                 errors::INVALID_SERVER,
-                "Google Drive вернул страницу вместо архива игры",
+                "Google Drive РІРµСЂРЅСѓР» СЃС‚СЂР°РЅРёС†Сѓ РІРјРµСЃС‚Рѕ Р°СЂС…РёРІР° РёРіСЂС‹",
             ));
         }
         let mut url = format!(
@@ -328,11 +328,11 @@ fn download_archive(
         resp = client
             .get(&url)
             .send()
-            .map_err(|e| fail(errors::INVALID_SERVER, format!("Нет связи с сервером: {e}")))?;
+            .map_err(|e| fail(errors::INVALID_SERVER, format!("РќРµС‚ СЃРІСЏР·Рё СЃ СЃРµСЂРІРµСЂРѕРј: {e}")))?;
         if !resp.status().is_success() {
             return Err(fail(
                 errors::INVALID_SERVER,
-                format!("Сервер ответил кодом {}", resp.status().as_u16()),
+                format!("РЎРµСЂРІРµСЂ РѕС‚РІРµС‚РёР» РєРѕРґРѕРј {}", resp.status().as_u16()),
             ));
         }
     }
@@ -345,7 +345,7 @@ fn download_archive(
                 return Err(fail(
                     errors::FAKE_DISC,
                     format!(
-                        "Недостаточно места на диске: нужно {}, свободно {}",
+                        "РќРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РјРµСЃС‚Р° РЅР° РґРёСЃРєРµ: РЅСѓР¶РЅРѕ {}, СЃРІРѕР±РѕРґРЅРѕ {}",
                         config::format_bytes(needed),
                         config::format_bytes(free)
                     ),
@@ -357,7 +357,7 @@ fn download_archive(
     let mut file = std::fs::File::create(dest).map_err(|e| {
         fail(
             errors::FAKE_DISC,
-            format!("Не удалось создать файл {}: {e}", dest.display()),
+            format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ С„Р°Р№Р» {}: {e}", dest.display()),
         )
     })?;
     let mut buf = vec![0u8; 128 * 1024];
@@ -375,7 +375,7 @@ fn download_archive(
                 file.write_all(&buf[..n]).map_err(|e| {
                     fail(
                         errors::FAKE_DISC,
-                        format!("Ошибка записи на диск: {e}"),
+                        format!("РћС€РёР±РєР° Р·Р°РїРёСЃРё РЅР° РґРёСЃРє: {e}"),
                     )
                 })?;
                 done += n as u64;
@@ -384,7 +384,7 @@ fn download_archive(
             Err(e) => {
                 return Err(fail(
                     errors::INVALID_SERVER,
-                    format!("Загрузка прервалась: {e}"),
+                    format!("Р—Р°РіСЂСѓР·РєР° РїСЂРµСЂРІР°Р»Р°СЃСЊ: {e}"),
                 ))
             }
         }
@@ -397,22 +397,22 @@ fn download_archive(
             let speed = done as f64 / started.elapsed().as_secs_f64().max(0.001);
             let detail = if total > 0 {
                 format!(
-                    "{} из {} · {}/с",
+                    "{} РёР· {} В· {}/СЃ",
                     config::format_bytes(done),
                     config::format_bytes(total),
                     config::format_bytes(speed as u64)
                 )
             } else {
                 format!(
-                    "{} · {}/с",
+                    "{} В· {}/СЃ",
                     config::format_bytes(done),
                     config::format_bytes(speed as u64)
                 )
             };
             update_task(shared, ctx, |t| {
                 t.kind = TaskKind::Download;
-                if !t.title.starts_with("Переустановка") {
-                    t.title = "Загрузка игры…".into();
+                if !t.title.starts_with("РџРµСЂРµСѓСЃС‚Р°РЅРѕРІРєР°") {
+                    t.title = "Р—Р°РіСЂСѓР·РєР° РёРіСЂС‹вЂ¦".into();
                 }
                 t.detail = detail;
                 t.fraction = frac;
@@ -427,7 +427,7 @@ fn download_archive(
         return Err(fail(
             errors::INVALID_SERVER,
             format!(
-                "Загрузка прервалась: получено {} из {}",
+                "Р—Р°РіСЂСѓР·РєР° РїСЂРµСЂРІР°Р»Р°СЃСЊ: РїРѕР»СѓС‡РµРЅРѕ {} РёР· {}",
                 config::format_bytes(done),
                 config::format_bytes(total)
             ),
@@ -442,7 +442,7 @@ fn download_archive(
     if !ok {
         return Err(fail(
             errors::INVALID_SERVER,
-            "Сервер вернул не архив игры (повреждённый ответ)",
+            "РЎРµСЂРІРµСЂ РІРµСЂРЅСѓР» РЅРµ Р°СЂС…РёРІ РёРіСЂС‹ (РїРѕРІСЂРµР¶РґС‘РЅРЅС‹Р№ РѕС‚РІРµС‚)",
         ));
     }
     Ok(())
@@ -472,13 +472,13 @@ fn extract_archive(
     let file = std::fs::File::open(zip_path).map_err(|e| {
         fail(
             errors::INVALID_SERVER,
-            format!("Не удалось открыть архив: {e}"),
+            format!("РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ Р°СЂС…РёРІ: {e}"),
         )
     })?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| {
         fail(
             errors::INVALID_SERVER,
-            format!("Архив игры повреждён: {e}"),
+            format!("РђСЂС…РёРІ РёРіСЂС‹ РїРѕРІСЂРµР¶РґС‘РЅ: {e}"),
         )
     })?;
     let count = archive.len();
@@ -490,7 +490,7 @@ fn extract_archive(
         let mut entry = archive.by_index(i).map_err(|e| {
             fail(
                 errors::INVALID_SERVER,
-                format!("Ошибка чтения архива: {e}"),
+                format!("РћС€РёР±РєР° С‡С‚РµРЅРёСЏ Р°СЂС…РёРІР°: {e}"),
             )
         })?;
         let Some(rel) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
@@ -501,7 +501,7 @@ fn extract_archive(
             std::fs::create_dir_all(&out).map_err(|e| {
                 fail(
                     errors::FAKE_DISC,
-                    format!("Не удалось создать папку {}: {e}", out.display()),
+                    format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", out.display()),
                 )
             })?;
         } else {
@@ -509,20 +509,20 @@ fn extract_archive(
                 std::fs::create_dir_all(parent).map_err(|e| {
                     fail(
                         errors::FAKE_DISC,
-                        format!("Не удалось создать папку {}: {e}", parent.display()),
+                        format!("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ РїР°РїРєСѓ {}: {e}", parent.display()),
                     )
                 })?;
             }
             let mut f = std::fs::File::create(&out).map_err(|e| {
                 fail(
                     errors::FAKE_DISC,
-                    format!("Не удалось записать {}: {e}", out.display()),
+                    format!("РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїРёСЃР°С‚СЊ {}: {e}", out.display()),
                 )
             })?;
             std::io::copy(&mut entry, &mut f).map_err(|e| {
                 fail(
                     errors::FAKE_DISC,
-                    format!("Ошибка распаковки {}: {e}", out.display()),
+                    format!("РћС€РёР±РєР° СЂР°СЃРїР°РєРѕРІРєРё {}: {e}", out.display()),
                 )
             })?;
         }
@@ -530,8 +530,8 @@ fn extract_archive(
             let frac = ((i + 1) as f32 / count.max(1) as f32).clamp(0.0, 1.0);
             update_task(shared, ctx, |t| {
                 t.kind = TaskKind::Extract;
-                t.title = "Распаковка игры…".into();
-                t.detail = format!("Файл {} из {}", i + 1, count);
+                t.title = "Р Р°СЃРїР°РєРѕРІРєР° РёРіСЂС‹вЂ¦".into();
+                t.detail = format!("Р¤Р°Р№Р» {} РёР· {}", i + 1, count);
                 t.fraction = Some(frac);
             });
             last_ui = Instant::now();
@@ -541,7 +541,7 @@ fn extract_archive(
     config::find_game_exe(dir).ok_or_else(|| {
         fail(
             errors::INVALID_SERVER,
-            "В архиве игры не найден Winger Dash.exe",
+            "Р’ Р°СЂС…РёРІРµ РёРіСЂС‹ РЅРµ РЅР°Р№РґРµРЅ Winger Dash.exe",
         )
     })
 }
@@ -552,7 +552,7 @@ pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppE
     if !exe.is_file() {
         return Err(AppError::new(
             errors::DEL_ERR,
-            "Файл игры не найден. Переустановите игру.",
+            "Р¤Р°Р№Р» РёРіСЂС‹ РЅРµ РЅР°Р№РґРµРЅ. РџРµСЂРµСѓСЃС‚Р°РЅРѕРІРёС‚Рµ РёРіСЂСѓ.",
         ));
     }
     let args = cfg.launch_args();
@@ -569,7 +569,7 @@ pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppE
     let child = cmd.spawn().map_err(|e| {
         AppError {
             code: "LAUNCH_ERR".to_owned(),
-            desc: "Не удалось запустить игру".to_owned(),
+            desc: "РќРµ СѓРґР°Р»РѕСЃСЊ Р·Р°РїСѓСЃС‚РёС‚СЊ РёРіСЂСѓ".to_owned(),
             detail: format!("{e}"),
         }
     })?;
@@ -589,7 +589,7 @@ pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppE
     Ok(())
 }
 
-/// Starts the game from the UI "Играть" button.
+/// Starts the game from the UI "РРіСЂР°С‚СЊ" button.
 pub fn start_launch(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     let cfg = {
         let mut s = shared.lock().unwrap();
@@ -602,7 +602,7 @@ pub fn start_launch(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     match launch_game(&cfg, &shared) {
         Ok(()) => {
             let mut s = shared.lock().unwrap();
-            s.show_toast("Игра запущена", ToastKind::Success);
+            s.show_toast("РРіСЂР° Р·Р°РїСѓС‰РµРЅР°", ToastKind::Success);
         }
         Err(e) => {
             let mut s = shared.lock().unwrap();
@@ -612,10 +612,10 @@ pub fn start_launch(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     ctx.request_repaint();
 }
 
-/// Red "Остановить" button: closes the running game.
+/// Red "РћСЃС‚Р°РЅРѕРІРёС‚СЊ" button: closes the running game.
 pub fn stop_game(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     {
-        let mut s = shared.lock().unwrap();
+        let s = shared.lock().unwrap();
         s.watchdog_stop.store(true, Ordering::Relaxed);
         for pid in s.running_pids.clone() {
             win::kill_pid_tree(pid);
@@ -625,15 +625,15 @@ pub fn stop_game(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     {
         let mut s = shared.lock().unwrap();
         s.running_pids.clear();
-        s.show_toast("Игра остановлена", ToastKind::Info);
+        s.show_toast("РРіСЂР° РѕСЃС‚Р°РЅРѕРІР»РµРЅР°", ToastKind::Info);
     }
     ctx.request_repaint();
 }
 
-/// Yellow "Остановить" button: cancels the running download / extraction / relocation.
+/// Yellow "РћСЃС‚Р°РЅРѕРІРёС‚СЊ" button: cancels the running download / extraction / relocation.
 pub fn cancel_task(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     {
-        let mut s = shared.lock().unwrap();
+        let s = shared.lock().unwrap();
         if let Some(t) = &s.task {
             t.cancel.store(true, Ordering::Relaxed);
         }
@@ -641,7 +641,7 @@ pub fn cancel_task(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     ctx.request_repaint();
 }
 
-/// Deletes the game from disk (settings -> "Удалить игру").
+/// Deletes the game from disk (settings -> "РЈРґР°Р»РёС‚СЊ РёРіСЂСѓ").
 pub fn start_delete(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     let dir = {
         let mut s = shared.lock().unwrap();
@@ -654,8 +654,8 @@ pub fn start_delete(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         let dir = s.cfg.install_dir();
         s.task = Some(Task {
             kind: TaskKind::Delete,
-            title: "Удаление игры…".into(),
-            detail: format!("Удаляем {}", dir.display()),
+            title: "РЈРґР°Р»РµРЅРёРµ РёРіСЂС‹вЂ¦".into(),
+            detail: format!("РЈРґР°Р»СЏРµРј {}", dir.display()),
             fraction: None,
             cancel: Arc::new(AtomicBool::new(false)),
         });
@@ -679,13 +679,13 @@ pub fn start_delete(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
                 s.cfg.exe_rel = None;
                 config::save(&s.cfg);
                 s.installed = false;
-                s.show_toast("Игра удалена", ToastKind::Success);
+                s.show_toast("РРіСЂР° СѓРґР°Р»РµРЅР°", ToastKind::Success);
             }
             Err(e) => {
                 s.installed = s.cfg.is_installed();
                 s.error = Some(AppError::new(
                     errors::DEL_ERR,
-                    format!("Не удалось удалить {}: {e}", dir.display()),
+                    format!("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ {}: {e}", dir.display()),
                 ));
             }
         }
@@ -710,19 +710,19 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
         if !s.cfg.is_installed() {
             s.cfg.install_drive = new_drive.clone();
             config::save(&s.cfg);
-            s.show_toast(format!("Диск установки: {new_drive}"), ToastKind::Info);
+            s.show_toast(format!("Р”РёСЃРє СѓСЃС‚Р°РЅРѕРІРєРё: {new_drive}"), ToastKind::Info);
             drop(s);
             ctx.request_repaint();
             return;
         }
         if s.cfg.install_drive.eq_ignore_ascii_case(&new_drive) {
-            s.show_toast("Игра уже установлена на этом диске", ToastKind::Info);
+            s.show_toast("РРіСЂР° СѓР¶Рµ СѓСЃС‚Р°РЅРѕРІР»РµРЅР° РЅР° СЌС‚РѕРј РґРёСЃРєРµ", ToastKind::Info);
             drop(s);
             ctx.request_repaint();
             return;
         }
         if !s.running_pids.is_empty() {
-            s.show_toast("Сначала закройте игру", ToastKind::Error);
+            s.show_toast("РЎРЅР°С‡Р°Р»Р° Р·Р°РєСЂРѕР№С‚Рµ РёРіСЂСѓ", ToastKind::Error);
             drop(s);
             ctx.request_repaint();
             return;
@@ -732,8 +732,8 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
         s.resume = None;
         s.task = Some(Task {
             kind: TaskKind::Relocate,
-            title: "Перемещение игры…".into(),
-            detail: format!("{} → {}", s.cfg.install_drive, new_drive),
+            title: "РџРµСЂРµРјРµС‰РµРЅРёРµ РёРіСЂС‹вЂ¦".into(),
+            detail: format!("{} в†’ {}", s.cfg.install_drive, new_drive),
             fraction: Some(0.0),
             cancel: cancel.clone(),
         });
@@ -751,7 +751,7 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
         let needed = total.saturating_add(64 * 1024 * 1024);
         let space_err = match win::disk_space(&new_dir) {
             Some((free, _)) if free < needed => Some(format!(
-                "На диске {new_drive} недостаточно места: нужно {}, свободно {}",
+                "РќР° РґРёСЃРєРµ {new_drive} РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РјРµСЃС‚Р°: РЅСѓР¶РЅРѕ {}, СЃРІРѕР±РѕРґРЅРѕ {}",
                 config::format_bytes(needed),
                 config::format_bytes(free)
             )),
@@ -771,9 +771,9 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
                     let done = copied;
                     update_task(&shared, &ctx, |t| {
                         t.kind = TaskKind::Relocate;
-                        t.title = "Перемещение игры…".into();
+                        t.title = "РџРµСЂРµРјРµС‰РµРЅРёРµ РёРіСЂС‹вЂ¦".into();
                         t.detail = format!(
-                            "{} из {}",
+                            "{} РёР· {}",
                             config::format_bytes(done),
                             config::format_bytes(total)
                         );
@@ -789,12 +789,12 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
                         MoveOutcome::Moved
                     } else {
                         let _ = std::fs::remove_dir_all(&new_dir);
-                        MoveOutcome::Failed("Файлы игры не найдены на новом диске".to_owned())
+                        MoveOutcome::Failed("Р¤Р°Р№Р»С‹ РёРіСЂС‹ РЅРµ РЅР°Р№РґРµРЅС‹ РЅР° РЅРѕРІРѕРј РґРёСЃРєРµ".to_owned())
                     }
                 }
                 Err(e) => {
                     let _ = std::fs::remove_dir_all(&new_dir);
-                    MoveOutcome::Failed(format!("Ошибка копирования: {e}"))
+                    MoveOutcome::Failed(format!("РћС€РёР±РєР° РєРѕРїРёСЂРѕРІР°РЅРёСЏ: {e}"))
                 }
             }
         };
@@ -804,7 +804,7 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
                 let _ = std::fs::remove_dir_all(&new_dir);
                 let mut s = shared.lock().unwrap();
                 s.task = None;
-                s.show_toast("Перемещение отменено", ToastKind::Info);
+                s.show_toast("РџРµСЂРµРјРµС‰РµРЅРёРµ РѕС‚РјРµРЅРµРЅРѕ", ToastKind::Info);
             }
             MoveOutcome::Moved => {
                 let del = std::fs::remove_dir_all(&old_dir);
@@ -814,12 +814,12 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
                 config::save(&s.cfg);
                 s.installed = s.cfg.is_installed();
                 match del {
-                    Ok(()) => s.show_toast(format!("Игра перемещена на диск {new_drive}"), ToastKind::Success),
+                    Ok(()) => s.show_toast(format!("РРіСЂР° РїРµСЂРµРјРµС‰РµРЅР° РЅР° РґРёСЃРє {new_drive}"), ToastKind::Success),
                     Err(e) => {
                         s.error = Some(AppError::new(
                             errors::DEL_ERR,
                             format!(
-                                "Игра перенесена на {new_drive}, но старую копию в {} удалить не удалось: {e}",
+                                "РРіСЂР° РїРµСЂРµРЅРµСЃРµРЅР° РЅР° {new_drive}, РЅРѕ СЃС‚Р°СЂСѓСЋ РєРѕРїРёСЋ РІ {} СѓРґР°Р»РёС‚СЊ РЅРµ СѓРґР°Р»РѕСЃСЊ: {e}",
                                 old_dir.display()
                             ),
                         ));
@@ -831,7 +831,7 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
                 let err = AppError::new(
                     errors::FAKE_DISC,
                     format!(
-                        "{reason}. Игра будет удалена с диска {old_drive} и загружена заново на диск {new_drive}."
+                        "{reason}. РРіСЂР° Р±СѓРґРµС‚ СѓРґР°Р»РµРЅР° СЃ РґРёСЃРєР° {old_drive} Рё Р·Р°РіСЂСѓР¶РµРЅР° Р·Р°РЅРѕРІРѕ РЅР° РґРёСЃРє {new_drive}."
                     ),
                 );
                 let mut s = shared.lock().unwrap();
@@ -859,8 +859,8 @@ pub fn run_resume(shared: Arc<Mutex<Shared>>, ctx: egui::Context, action: Resume
                 s.error = None;
                 s.task = Some(Task {
                     kind: TaskKind::Relocate,
-                    title: "Переустановка игры…".into(),
-                    detail: format!("Удаляем старую копию в {}", old_dir.display()),
+                    title: "РџРµСЂРµСѓСЃС‚Р°РЅРѕРІРєР° РёРіСЂС‹вЂ¦".into(),
+                    detail: format!("РЈРґР°Р»СЏРµРј СЃС‚Р°СЂСѓСЋ РєРѕРїРёСЋ РІ {}", old_dir.display()),
                     fraction: None,
                     cancel: cancel.clone(),
                 });
@@ -879,7 +879,7 @@ pub fn run_resume(shared: Arc<Mutex<Shared>>, ctx: egui::Context, action: Resume
                     s.installed = s.cfg.is_installed();
                     s.error = Some(AppError::new(
                         errors::DEL_ERR,
-                        format!("Не удалось удалить старую копию {}: {e}", old_dir.display()),
+                        format!("РќРµ СѓРґР°Р»РѕСЃСЊ СѓРґР°Р»РёС‚СЊ СЃС‚Р°СЂСѓСЋ РєРѕРїРёСЋ {}: {e}", old_dir.display()),
                     ));
                     drop(s);
                     ctx.request_repaint();
