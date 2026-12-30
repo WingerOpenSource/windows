@@ -21,6 +21,19 @@ pub struct Config {
     /// Launch flag -fixwindow (fixes window position after Alt+Tab).
     #[serde(default)]
     pub flag_fixwindow: bool,
+    /// Show the account button in the top-left corner.
+    #[serde(default = "default_true")]
+    pub show_account_button: bool,
+    /// Slowly drifting snow on the main screen background.
+    #[serde(default = "default_true")]
+    pub snow_enabled: bool,
+    /// Whether the beta-build welcome notice has already been shown.
+    #[serde(default)]
+    pub beta_notice_shown: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl Default for Config {
@@ -30,6 +43,9 @@ impl Default for Config {
             exe_rel: None,
             flag_noboarder: false,
             flag_fixwindow: false,
+            show_account_button: true,
+            snow_enabled: true,
+            beta_notice_shown: false,
         }
     }
 }

@@ -25,6 +25,8 @@ pub enum Icon {
     Info,
     Sparkle,
     Rocket,
+    User,
+    Copy,
 }
 
 /// Paints `icon` centered at `center` inside a square of `size` points.
@@ -205,6 +207,26 @@ pub fn paint(painter: &Painter, icon: Icon, center: Pos2, size: f32, color: Colo
             painter.line_segment([p(0.0, 0.22), p(0.0, -0.2)], stroke);
             painter.line_segment([p(-0.16, -0.04), p(0.0, -0.2)], stroke);
             painter.line_segment([p(0.16, -0.04), p(0.0, -0.2)], stroke);
+        }
+        Icon::User => {
+            // Head + shoulders silhouette.
+            painter.circle_stroke(p(0.0, -0.18), s * 0.18, stroke);
+            let mut pts = Vec::new();
+            let steps = 18;
+            for i in 0..=steps {
+                let a = std::f32::consts::PI + std::f32::consts::PI * i as f32 / steps as f32;
+                pts.push(p(a.cos() * 0.38, 0.38 + a.sin() * 0.3));
+            }
+            painter.add(Shape::line(pts, stroke));
+        }
+        Icon::Copy => {
+            // Two overlapping rounded rectangles (outline style).
+            let back = Rect::from_min_max(p(-0.12, -0.38), p(0.36, 0.14));
+            let front = Rect::from_min_max(p(-0.36, -0.14), p(0.12, 0.38));
+            let cr = egui::CornerRadius::same((s * 0.08) as u8);
+            painter.rect_stroke(back, cr, stroke, StrokeKind::Inside);
+            painter.rect_filled(front, cr, Color32::TRANSPARENT);
+            painter.rect_stroke(front, cr, stroke, StrokeKind::Inside);
         }
     }
 }

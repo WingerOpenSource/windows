@@ -14,6 +14,7 @@ use wdps_ui::theme;
 use wdps_ui::widgets::{self, ExpressiveButton, TonalButton};
 use wdps_ui::{Icon, Weight};
 
+use crate::account::{self, AccountState};
 use crate::backend::{
     self, AppError, Shared, Task, TaskKind, Toast, ToastKind, UpdateState,
 };
@@ -26,6 +27,8 @@ enum Dialog {
     ChooseDrive,
     Settings,
     ConfirmDelete,
+    Account,
+    BetaNotice,
 }
 
 #[derive(Clone)]
@@ -37,6 +40,7 @@ struct Snap {
     toast: Option<Toast>,
     update: UpdateState,
     installed: bool,
+    account: AccountState,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -57,6 +61,8 @@ pub struct LauncherApp {
     drives: Vec<DriveInfo>,
     drive_selected: usize,
     settings_drive: Option<String>,
+    login_user: String,
+    login_pass: String,
     time: f64,
 }
 
@@ -75,15 +81,22 @@ impl LauncherApp {
         }
         let drives = config::list_drives();
         let error_was_present = shared.lock().unwrap().error.is_some();
+        let show_beta = !shared.lock().unwrap().cfg.beta_notice_shown;
         Self {
             shared,
             logo,
-            dialog: Dialog::None,
+            dialog: if show_beta {
+                Dialog::BetaNotice
+            } else {
+                Dialog::None
+            },
             dialog_opened_at: Instant::now(),
             error_was_present,
             drives,
             drive_selected: 0,
             settings_drive: None,
+            login_user: String::new(),
+            login_pass: String::new(),
             time: 0.0,
         }
     }
@@ -98,6 +111,7 @@ impl LauncherApp {
             toast: s.toast.clone(),
             update: s.update.clone(),
             installed: s.installed,
+            account: s.account.clone(),
         }
     }
 
@@ -115,6 +129,11 @@ impl LauncherApp {
         let t = self.time as f32;
         let cx = rect.center().x;
         let painter = ui.painter().clone();
+
+        // Slow drifting snow on the background.
+        if snap.cfg.snow_enabled {
+            paint_snow(&painter, rect, t);
+        }
 
         // Ambient glows.
         let pulse = 1.0 + (t * 1.4).sin() * 0.035;
@@ -137,6 +156,44 @@ impl LauncherApp {
             )
             .with_blur_width(110.0),
         );
+
+        // Account button, top-left.
+        if snap.cfg.show_account_button {
+            let acc_rect = Rect::from_min_size(
+                pos2(rect.left() + 26.0, rect.top() + 8.0),
+                Vec2::splat(46.0),
+            );
+            let logged_in = snap.account.is_logged_in();
+            let fill = if logged_in {
+                theme::PRIMARY_CONTAINER
+            } else {
+                theme::SURFACE_3
+            };
+            let tint = if logged_in {
+                theme::ON_PRIMARY_CONTAINER
+            } else {
+                theme::TEXT_DIM
+            };
+            if widgets::icon_button_at(
+                ui,
+                acc_rect,
+                Id::new("wdps-open-account"),
+                Icon::User,
+                fill,
+                tint,
+            )
+            .clicked()
+            {
+                self.open_dialog(Dialog::Account);
+            }
+            if logged_in {
+                painter.circle_filled(
+                    pos2(acc_rect.right() - 8.0, acc_rect.top() + 8.0),
+                    5.0,
+                    theme::GREEN,
+                );
+            }
+        }
 
         // Settings (gear) button, top-right.
         let gear_rect = Rect::from_min_size(
@@ -287,6 +344,40 @@ impl LauncherApp {
             .inner;
         if dr.clicked() {
             open_url(DISCORD_URL);
+        }
+
+        // Copy-all-data button, bottom-left next to Discord.
+        let copy_rect = Rect::from_min_size(
+            pos2(rect.left() + 26.0 + 152.0 + 12.0, rect.bottom() - 26.0 - 42.0),
+            vec2(196.0, 42.0),
+        );
+        let cr = ui
+            .scope_builder(UiBuilder::new().max_rect(copy_rect), |ui| {
+                TonalButton::new("wdps-copy-data", "Скопировать")
+                    .icon(Icon::Copy)
+                    .size(196.0, 42.0)
+                    .accent(theme::PRIMARY)
+                    .show(ui)
+            })
+            .inner;
+        if cr.clicked() {
+            let text = {
+                let s = self.shared.lock().unwrap();
+                s.account.profile().map(account::profile_to_text)
+            };
+            let mut s = self.shared.lock().unwrap();
+            match text {
+                Some(text) => {
+                    ctx.copy_text(text);
+                    s.show_toast("Данные скопированы в буфер обмена", ToastKind::Success);
+                }
+                None => {
+                    s.show_toast(
+                        "Войдите в аккаунт Winger Dash, чтобы скопировать данные",
+                        ToastKind::Info,
+                    );
+                }
+            }
         }
 
         // Status button, bottom-right.
@@ -548,6 +639,8 @@ impl LauncherApp {
         let mut close = false;
         let mut toggle_nb = false;
         let mut toggle_fw = false;
+        let mut toggle_account = false;
+        let mut toggle_snow = false;
         let mut relocate = false;
         let mut ask_delete = false;
 
@@ -615,6 +708,35 @@ impl LauncherApp {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new("ИНТЕРФЕЙС")
+                                        .font(Weight::SemiBold.font(12.0))
+                                        .color(theme::PRIMARY),
+                                );
+                                ui.add_space(2.0);
+                                let mut show_acc = snap.cfg.show_account_button;
+                                if flag_card(
+                                    ui,
+                                    Id::new("wdps-opt-account"),
+                                    "Кнопка аккаунта",
+                                    "Показывать значок входа в профиль Winger Dash в левом верхнем углу",
+                                    &mut show_acc,
+                                ) {
+                                    toggle_account = true;
+                                }
+                                ui.add_space(8.0);
+                                let mut snow = snap.cfg.snow_enabled;
+                                if flag_card(
+                                    ui,
+                                    Id::new("wdps-opt-snow"),
+                                    "Снег на фоне",
+                                    "Медленно падающий снег на заднем плане",
+                                    &mut snow,
+                                ) {
+                                    toggle_snow = true;
+                                }
+                                ui.add_space(18.0);
+
                                 ui.label(
                                     RichText::new("ФЛАГИ ЗАПУСКА")
                                         .font(Weight::SemiBold.font(12.0))
@@ -762,6 +884,16 @@ impl LauncherApp {
             s.cfg.flag_fixwindow = !s.cfg.flag_fixwindow;
             config::save(&s.cfg);
         }
+        if toggle_account {
+            let mut s = self.shared.lock().unwrap();
+            s.cfg.show_account_button = !s.cfg.show_account_button;
+            config::save(&s.cfg);
+        }
+        if toggle_snow {
+            let mut s = self.shared.lock().unwrap();
+            s.cfg.snow_enabled = !s.cfg.snow_enabled;
+            config::save(&s.cfg);
+        }
         if relocate {
             self.dialog = Dialog::None;
             backend::start_relocate(self.shared.clone(), ctx.clone(), selected_drive.clone());
@@ -817,6 +949,296 @@ impl LauncherApp {
         }
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if (cancel || esc) && snap.error.is_none() {
+            self.dialog = Dialog::None;
+        }
+    }
+
+    fn draw_beta_notice(&mut self, ctx: &Context, e: f32) {
+        let mut ok = false;
+        modal_shell(ctx, e, |ui| {
+            ui.set_width(470.0);
+            ui.vertical_centered(|ui| {
+                ui.add_space(4.0);
+                let (badge, _) = ui.allocate_exact_size(Vec2::splat(68.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(badge.center(), 34.0, theme::PRIMARY_CONTAINER);
+                icons::paint(
+                    ui.painter(),
+                    Icon::Sparkle,
+                    badge.center(),
+                    32.0,
+                    theme::ON_PRIMARY_CONTAINER,
+                );
+                ui.add_space(12.0);
+                ui.label(
+                    RichText::new("Бета-сборка")
+                        .font(Weight::Bold.font(24.0))
+                        .color(theme::TEXT),
+                );
+                ui.add_space(8.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Вы участвуете в бета-сборке Winger Dash Launcher {LAUNCHER_VERSION}."
+                    ))
+                    .font(Weight::SemiBold.font(15.5))
+                    .color(theme::PRIMARY),
+                );
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(
+                        "Спасибо, что тестируете новые возможности раньше остальных: профиль Winger Dash, копирование статистики и снежный фон. Бета-версия может содержать ошибки — сообщайте о них в Discord.",
+                    )
+                    .font(Weight::Regular.font(14.0))
+                    .color(theme::TEXT_DIM),
+                );
+                ui.add_space(22.0);
+                ok = ExpressiveButton::new("wdps-beta-ok", "Понятно")
+                    .icon(Icon::Check)
+                    .size(196.0, 46.0)
+                    .show(ui)
+                    .clicked();
+            });
+        });
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if ok || esc {
+            let mut s = self.shared.lock().unwrap();
+            if !s.cfg.beta_notice_shown {
+                s.cfg.beta_notice_shown = true;
+                config::save(&s.cfg);
+            }
+            drop(s);
+            self.dialog = Dialog::None;
+            ctx.request_repaint();
+        }
+    }
+
+    fn draw_account(&mut self, ctx: &Context, snap: &Snap, e: f32) {
+        let mut user = self.login_user.clone();
+        let mut pass = self.login_pass.clone();
+        let mut do_login = false;
+        let mut do_logout = false;
+        let mut do_refresh = false;
+        let mut do_copy = false;
+        let mut close = false;
+
+        modal_shell(ctx, e, |ui| {
+            ui.set_width(520.0);
+            match &snap.account {
+                AccountState::LoggedOut | AccountState::Failed(_) => {
+                    ui.label(
+                        RichText::new("Аккаунт Winger Dash")
+                            .font(Weight::Bold.font(24.0))
+                            .color(theme::TEXT),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(
+                        RichText::new(
+                            "Войдите в профиль Winger Dash, чтобы посмотреть статистику, демонов, звёзды и комментарии.",
+                        )
+                        .font(Weight::Regular.font(13.5))
+                        .color(theme::TEXT_DIM),
+                    );
+                    ui.add_space(14.0);
+                    ui.label(
+                        RichText::new("Логин")
+                            .font(Weight::SemiBold.font(13.0))
+                            .color(theme::TEXT_DIM),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut user)
+                            .hint_text("Имя пользователя")
+                            .font(Weight::Regular.font(15.0))
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new("Пароль")
+                            .font(Weight::SemiBold.font(13.0))
+                            .color(theme::TEXT_DIM),
+                    );
+                    let pass_resp = ui.add(
+                        egui::TextEdit::singleline(&mut pass)
+                            .hint_text("Пароль")
+                            .password(true)
+                            .font(Weight::Regular.font(15.0))
+                            .desired_width(f32::INFINITY),
+                    );
+                    if let AccountState::Failed(err) = &snap.account {
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new(err.as_str())
+                                .font(Weight::Medium.font(13.5))
+                                .color(theme::ERROR),
+                        );
+                    }
+                    ui.add_space(16.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            do_login = ExpressiveButton::new("wdps-account-login", "Войти")
+                                .icon(Icon::ArrowRight)
+                                .size(164.0, 46.0)
+                                .colors(theme::PRIMARY, theme::ON_PRIMARY)
+                                .enabled(!user.trim().is_empty() && !pass.is_empty())
+                                .show(ui)
+                                .clicked();
+                            close = TonalButton::new("wdps-account-cancel", "Отмена")
+                                .size(128.0, 46.0)
+                                .show(ui)
+                                .clicked();
+                        });
+                    });
+                    if pass_resp.lost_focus()
+                        && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                        && !user.trim().is_empty()
+                        && !pass.is_empty()
+                    {
+                        do_login = true;
+                    }
+                }
+                AccountState::LoggingIn => {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(10.0);
+                        let (badge, _) = ui.allocate_exact_size(Vec2::splat(64.0), Sense::hover());
+                        widgets::spinner(
+                            ui.painter(),
+                            badge.center(),
+                            26.0,
+                            snap_time(ui),
+                            theme::PRIMARY,
+                            theme::SURFACE_5,
+                        );
+                        ui.add_space(8.0);
+                        ui.label(
+                            RichText::new("Вход в аккаунт…")
+                                .font(Weight::Bold.font(20.0))
+                                .color(theme::TEXT),
+                        );
+                        ui.label(
+                            RichText::new("Проверяем данные и загружаем профиль")
+                                .font(Weight::Regular.font(13.5))
+                                .color(theme::TEXT_DIM),
+                        );
+                    });
+                }
+                AccountState::LoggedIn(p) | AccountState::Refreshing(p) => {
+                    let refreshing = matches!(snap.account, AccountState::Refreshing(_));
+                    ui.horizontal(|ui| {
+                        let (badge, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
+                        ui.painter()
+                            .circle_filled(badge.center(), 22.0, theme::PRIMARY_CONTAINER);
+                        icons::paint(
+                            ui.painter(),
+                            Icon::User,
+                            badge.center(),
+                            22.0,
+                            theme::ON_PRIMARY_CONTAINER,
+                        );
+                        ui.vertical(|ui| {
+                            ui.label(
+                                RichText::new(&p.username)
+                                    .font(Weight::Bold.font(21.0))
+                                    .color(theme::TEXT),
+                            );
+                            ui.label(
+                                RichText::new("Профиль Winger Dash")
+                                    .font(Weight::Regular.font(12.5))
+                                    .color(theme::TEXT_DIM),
+                            );
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if TonalButton::new("wdps-account-logout", "Выйти")
+                                .size(104.0, 38.0)
+                                .accent(theme::ERROR)
+                                .show(ui)
+                                .clicked()
+                            {
+                                do_logout = true;
+                            }
+                        });
+                    });
+                    ui.add_space(12.0);
+
+                    ui.label(
+                        RichText::new("СТАТИСТИКА")
+                            .font(Weight::SemiBold.font(12.0))
+                            .color(theme::PRIMARY),
+                    );
+                    ui.add_space(2.0);
+                    profile_block(ui, "wdps-profile-stats", &p.stats, "Нет данных статистики");
+                    ui.add_space(12.0);
+                    ui.label(
+                        RichText::new("КОММЕНТАРИИ В ПРОФИЛЕ")
+                            .font(Weight::SemiBold.font(12.0))
+                            .color(theme::PRIMARY),
+                    );
+                    ui.add_space(2.0);
+                    profile_block(ui, "wdps-profile-comments", &p.comments, "Комментариев нет");
+
+                    ui.add_space(16.0);
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if TonalButton::new(
+                                "wdps-account-refresh",
+                                if refreshing { "Обновляем…" } else { "Обновить" },
+                            )
+                            .icon(Icon::Refresh)
+                            .size(148.0, 44.0)
+                            .accent(theme::PRIMARY)
+                            .enabled(!refreshing)
+                            .show(ui)
+                            .clicked()
+                            {
+                                do_refresh = true;
+                            }
+                            if ExpressiveButton::new("wdps-account-copy", "Скопировать")
+                                .icon(Icon::Copy)
+                                .size(196.0, 44.0)
+                                .colors(theme::PRIMARY, theme::ON_PRIMARY)
+                                .show(ui)
+                                .clicked()
+                            {
+                                do_copy = true;
+                            }
+                            if TonalButton::new("wdps-account-close", "Закрыть")
+                                .size(120.0, 44.0)
+                                .show(ui)
+                                .clicked()
+                            {
+                                close = true;
+                            }
+                        });
+                    });
+                }
+            }
+        });
+
+        self.login_user = user;
+        self.login_pass = pass;
+
+        if close {
+            self.dialog = Dialog::None;
+        }
+        if do_login {
+            let u = self.login_user.clone();
+            let p = self.login_pass.clone();
+            account::start_login(self.shared.clone(), ctx.clone(), u, p);
+        }
+        if do_logout {
+            self.login_pass.clear();
+            account::logout(self.shared.clone(), ctx.clone());
+        }
+        if do_refresh {
+            account::start_refresh(self.shared.clone(), ctx.clone());
+        }
+        if do_copy {
+            if let Some(profile) = snap.account.profile() {
+                ctx.copy_text(account::profile_to_text(profile));
+                let mut s = self.shared.lock().unwrap();
+                s.show_toast("Данные скопированы в буфер обмена", ToastKind::Success);
+            }
+        }
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if (close || esc) && !matches!(snap.account, AccountState::LoggingIn) {
             self.dialog = Dialog::None;
         }
     }
@@ -936,6 +1358,8 @@ impl eframe::App for LauncherApp {
             Dialog::ChooseDrive => self.draw_choose_drive(ctx, &snap, e),
             Dialog::Settings => self.draw_settings(ctx, &snap, e),
             Dialog::ConfirmDelete => self.draw_confirm_delete(ctx, &snap, e),
+            Dialog::Account => self.draw_account(ctx, &snap, e),
+            Dialog::BetaNotice => self.draw_beta_notice(ctx, e),
             Dialog::None => {}
         }
         if let Some(err) = snap.error.clone() {
@@ -948,6 +1372,83 @@ impl eframe::App for LauncherApp {
 
 fn with_alpha(c: Color32, a: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0) as u8)
+}
+
+fn snap_time(ui: &Ui) -> f32 {
+    ui.input(|i| i.time) as f32
+}
+
+/// Deterministic pseudo-random value in [0, 1].
+fn hash01(i: u32, salt: u32) -> f32 {
+    let mut x = i.wrapping_add(salt.wrapping_mul(0x9E37_79B9));
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7FEB_352D);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846C_A68B);
+    x ^= x >> 16;
+    (x & 0x00FF_FFFF) as f32 / 16_777_215.0
+}
+
+/// Slow, softly swaying snow painted behind the main screen content.
+fn paint_snow(painter: &egui::Painter, rect: Rect, t: f32) {
+    const COUNT: u32 = 80;
+    let w = rect.width().max(1.0);
+    let h = rect.height() + 24.0;
+    for i in 0..COUNT {
+        let r0 = hash01(i, 1);
+        let r1 = hash01(i, 2);
+        let r2 = hash01(i, 3);
+        let r3 = hash01(i, 4);
+        let r4 = hash01(i, 5);
+        let r5 = hash01(i, 6);
+        let speed = 7.0 + r0 * 14.0; // px per second — slow fall
+        let phase = r1 * h;
+        let y = rect.top() - 12.0 + ((phase + t * speed) % h);
+        let sway = (t * (0.25 + r2 * 0.35) + r3 * std::f32::consts::TAU).sin()
+            * (8.0 + r4 * 16.0);
+        let x = rect.left() + ((r5 * w + sway).rem_euclid(w));
+        let radius = 1.0 + r2 * 2.1;
+        let alpha = (40.0 + r4 * 110.0) as u8;
+        painter.circle_filled(
+            pos2(x, y),
+            radius,
+            Color32::from_rgba_unmultiplied(235, 245, 255, alpha),
+        );
+    }
+}
+
+/// Scrollable rounded card with profile text (stats or comments).
+fn profile_block(ui: &mut Ui, id_salt: &'static str, text: &str, empty_label: &str) {
+    egui::Frame::new()
+        .fill(theme::SURFACE_1)
+        .corner_radius(CornerRadius::same(18))
+        .inner_margin(Margin::same(14))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                ui.label(
+                    RichText::new(empty_label)
+                        .font(Weight::Regular.font(13.5))
+                        .color(theme::TEXT_FAINT),
+                );
+            } else {
+                egui::ScrollArea::vertical()
+                    .id_salt(id_salt)
+                    .max_height(210.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(trimmed)
+                                    .font(Weight::Regular.font(14.0))
+                                    .color(theme::TEXT),
+                            )
+                            .wrap(),
+                        );
+                    });
+            }
+        });
 }
 
 /// Dim overlay + centered dialog card in Material Expressive 3 style.

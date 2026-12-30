@@ -85,6 +85,8 @@ pub struct Shared {
     pub installed: bool,
     pub raise: bool,
     pub watchdog_stop: Arc<AtomicBool>,
+    pub account: crate::account::AccountState,
+    pub account_http: Option<reqwest::blocking::Client>,
     toast_seq: u64,
 }
 
@@ -102,6 +104,8 @@ impl Shared {
             installed: false,
             raise: false,
             watchdog_stop: Arc::new(AtomicBool::new(true)),
+            account: crate::account::AccountState::LoggedOut,
+            account_http: None,
             toast_seq: 0,
         }
     }
