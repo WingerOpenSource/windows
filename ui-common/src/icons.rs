@@ -27,6 +27,7 @@ pub enum Icon {
     Rocket,
     User,
     Copy,
+    ChevronUp,
 }
 
 /// Paints `icon` centered at `center` inside a square of `size` points.
@@ -225,8 +226,11 @@ pub fn paint(painter: &Painter, icon: Icon, center: Pos2, size: f32, color: Colo
             let front = Rect::from_min_max(p(-0.36, -0.14), p(0.12, 0.38));
             let cr = egui::CornerRadius::same((s * 0.08) as u8);
             painter.rect_stroke(back, cr, stroke, StrokeKind::Inside);
-            painter.rect_filled(front, cr, Color32::TRANSPARENT);
             painter.rect_stroke(front, cr, stroke, StrokeKind::Inside);
+        }
+        Icon::ChevronUp => {
+            painter.line_segment([p(-0.26, 0.12), p(0.0, -0.16)], stroke);
+            painter.line_segment([p(0.0, -0.16), p(0.26, 0.12)], stroke);
         }
     }
 }

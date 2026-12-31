@@ -63,6 +63,7 @@ pub struct LauncherApp {
     settings_drive: Option<String>,
     login_user: String,
     login_pass: String,
+    status_menu_open: bool,
     time: f64,
 }
 
@@ -97,6 +98,7 @@ impl LauncherApp {
             settings_drive: None,
             login_user: String::new(),
             login_pass: String::new(),
+            status_menu_open: false,
             time: 0.0,
         }
     }
@@ -443,19 +445,161 @@ impl LauncherApp {
         let _ = busy;
         let bg = widgets::anim_color(&ctx, Id::new("wdps-status-bg"), bg_target, 0.30);
         let fg = widgets::anim_color(&ctx, Id::new("wdps-status-fg"), fg_target, 0.30);
-        let sb_resp = ui
-            .scope_builder(UiBuilder::new().max_rect(status_rect), |ui| {
-                ExpressiveButton::new("wdps-status-btn", label)
-                    .icon(icon)
-                    .size(218.0, 64.0)
-                    .colors(bg, fg)
-                    .font_size(20.0)
-                    .weight(Weight::Bold)
-                    .enabled(enabled)
-                    .show(ui)
-            })
-            .inner;
-        if sb_resp.clicked() {
+        let split = enabled && matches!(action, StatusAction::Play | StatusAction::Install);
+        if !split {
+            self.status_menu_open = false;
+        }
+        let mut do_status_action = false;
+        if split {
+            let arrow_w = 54.0;
+            let main_rect = Rect::from_min_max(
+                status_rect.min,
+                pos2(status_rect.right() - arrow_w, status_rect.bottom()),
+            );
+            let arrow_rect = Rect::from_min_max(
+                pos2(status_rect.right() - arrow_w, status_rect.top()),
+                status_rect.max,
+            );
+            let main_resp = ui.interact(main_rect, Id::new("wdps-status-main"), Sense::click());
+            let arrow_resp = ui.interact(arrow_rect, Id::new("wdps-status-arrow"), Sense::click());
+            let mh = ctx.animate_bool_with_time(Id::new("wdps-status-main-h"), main_resp.hovered(), 0.14);
+            let mp = ctx.animate_bool_with_time(
+                Id::new("wdps-status-main-p"),
+                main_resp.is_pointer_button_down_on(),
+                0.08,
+            );
+            let ah = ctx.animate_bool_with_time(Id::new("wdps-status-arrow-h"), arrow_resp.hovered(), 0.14);
+            let radius = CornerRadius::same(32);
+            painter.add(
+                egui::epaint::RectShape::filled(
+                    status_rect.translate(vec2(0.0, 5.0)),
+                    radius,
+                    Color32::from_black_alpha(75),
+                )
+                .with_blur_width(18.0),
+            );
+            let bg_main = widgets::mix(
+                widgets::mix(bg, Color32::WHITE, 0.10 * mh),
+                Color32::BLACK,
+                0.14 * mp,
+            );
+            let bg_arrow = widgets::mix(bg, Color32::WHITE, 0.10 * ah);
+            painter.rect_filled(status_rect, radius, bg);
+            let clip_main = painter.with_clip_rect(main_rect.intersect(rect));
+            clip_main.rect_filled(status_rect, radius, bg_main);
+            let clip_arrow = painter.with_clip_rect(arrow_rect.intersect(rect));
+            clip_arrow.rect_filled(status_rect, radius, bg_arrow);
+            let sep_x = status_rect.right() - arrow_w;
+            painter.line_segment(
+                [
+                    pos2(sep_x, status_rect.top() + 14.0),
+                    pos2(sep_x, status_rect.bottom() - 14.0),
+                ],
+                Stroke::new(1.2, with_alpha(fg, 0.28)),
+            );
+            let font = Weight::Bold.font(20.0);
+            let galley = painter.layout_no_wrap(label.to_owned(), font, fg);
+            let icon_size = 24.0;
+            let gap = icon_size * 0.42;
+            let icons_w = icon_size + gap;
+            let total = galley.size().x + icons_w;
+            let start_x = main_rect.center().x - total * 0.5;
+            icons::paint(
+                &painter,
+                icon,
+                pos2(start_x + icon_size * 0.5, main_rect.center().y),
+                icon_size,
+                fg,
+            );
+            painter.galley(
+                pos2(
+                    start_x + icons_w,
+                    main_rect.center().y - galley.size().y * 0.5,
+                ),
+                galley,
+                fg,
+            );
+            let arrow_color = widgets::mix(fg, Color32::WHITE, 0.2 * ah);
+            icons::paint(&painter, Icon::ChevronUp, arrow_rect.center(), 18.0, arrow_color);
+            if main_resp.clicked() {
+                self.status_menu_open = false;
+                do_status_action = true;
+            }
+            if arrow_resp.clicked() {
+                self.status_menu_open = !self.status_menu_open;
+            }
+            if self.status_menu_open {
+                let menu_w = 236.0;
+                let menu_h = 78.0;
+                let menu_rect = Rect::from_min_size(
+                    pos2(
+                        status_rect.right() - menu_w,
+                        status_rect.top() - 12.0 - menu_h,
+                    ),
+                    vec2(menu_w, menu_h),
+                );
+                let mpainter = ui.painter_at(rect);
+                mpainter.add(
+                    egui::epaint::RectShape::filled(
+                        menu_rect.translate(vec2(0.0, 4.0)),
+                        CornerRadius::same(20),
+                        Color32::from_black_alpha(90),
+                    )
+                    .with_blur_width(18.0),
+                );
+                mpainter.rect_filled(menu_rect, CornerRadius::same(20), theme::SURFACE_3);
+                mpainter.rect_stroke(
+                    menu_rect,
+                    CornerRadius::same(20),
+                    Stroke::new(1.0, theme::OUTLINE_VARIANT),
+                    StrokeKind::Inside,
+                );
+                let ic_center = pos2(menu_rect.left() + 34.0, menu_rect.center().y);
+                mpainter.circle_filled(ic_center, 18.0, theme::SURFACE_4);
+                icons::paint(&mpainter, Icon::Play, ic_center, 18.0, theme::TEXT_FAINT);
+                mpainter.text(
+                    pos2(menu_rect.left() + 64.0, menu_rect.center().y - 10.0),
+                    Align2::LEFT_CENTER,
+                    "RemotePlay",
+                    Weight::SemiBold.font(15.0),
+                    theme::TEXT_FAINT,
+                );
+                mpainter.text(
+                    pos2(menu_rect.left() + 64.0, menu_rect.center().y + 10.0),
+                    Align2::LEFT_CENTER,
+                    "Недоступно · скоро",
+                    Weight::Regular.font(12.0),
+                    theme::TEXT_FAINT,
+                );
+                let clicked_out = ctx.input(|i| {
+                    i.pointer.any_click()
+                        && i.pointer
+                            .interact_pos()
+                            .map(|p| !menu_rect.contains(p) && !status_rect.contains(p))
+                            .unwrap_or(false)
+                });
+                if clicked_out || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.status_menu_open = false;
+                }
+            }
+        } else {
+            let sb_resp = ui
+                .scope_builder(UiBuilder::new().max_rect(status_rect), |ui| {
+                    ExpressiveButton::new("wdps-status-btn", label)
+                        .icon(icon)
+                        .size(218.0, 64.0)
+                        .colors(bg, fg)
+                        .font_size(20.0)
+                        .weight(Weight::Bold)
+                        .enabled(enabled)
+                        .show(ui)
+                })
+                .inner;
+            if sb_resp.clicked() {
+                do_status_action = true;
+            }
+        }
+        if do_status_action {
             match action {
                 StatusAction::Install => {
                     let idx = self
@@ -1131,7 +1275,7 @@ impl LauncherApp {
                             .color(theme::PRIMARY),
                     );
                     ui.add_space(2.0);
-                    profile_block(ui, "wdps-profile-stats", &p.stats, "Нет данных статистики");
+                    stats_block(ui, &p.stats);
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new("КОММЕНТАРИИ В ПРОФИЛЕ")
@@ -1139,7 +1283,7 @@ impl LauncherApp {
                             .color(theme::PRIMARY),
                     );
                     ui.add_space(2.0);
-                    profile_block(ui, "wdps-profile-comments", &p.comments, "Комментариев нет");
+                    comments_block(ui, &p.comments);
 
                     ui.add_space(16.0);
                     ui.horizontal(|ui| {
@@ -1384,37 +1528,116 @@ fn paint_snow(painter: &egui::Painter, rect: Rect, t: f32) {
     }
 }
 
-/// Scrollable rounded card with profile text (stats or comments).
-fn profile_block(ui: &mut Ui, id_salt: &'static str, text: &str, empty_label: &str) {
+/// Rounded card with the profile statistics as compact tiles.
+fn stats_block(ui: &mut Ui, stats: &[account::StatItem]) {
     egui::Frame::new()
         .fill(theme::SURFACE_1)
         .corner_radius(CornerRadius::same(18))
         .inner_margin(Margin::same(14))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
+            if stats.is_empty() {
                 ui.label(
-                    RichText::new(empty_label)
+                    RichText::new("Нет данных статистики")
                         .font(Weight::Regular.font(13.5))
                         .color(theme::TEXT_FAINT),
                 );
-            } else {
-                egui::ScrollArea::vertical()
-                    .id_salt(id_salt)
-                    .max_height(210.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(trimmed)
-                                    .font(Weight::Regular.font(14.0))
-                                    .color(theme::TEXT),
-                            )
-                            .wrap(),
-                        );
-                    });
+                return;
             }
+            ui.horizontal_wrapped(|ui| {
+                for stat in stats {
+                    egui::Frame::new()
+                        .fill(theme::SURFACE_3)
+                        .corner_radius(CornerRadius::same(14))
+                        .inner_margin(Margin::symmetric(14, 10))
+                        .show(ui, |ui| {
+                            ui.vertical(|ui| {
+                                ui.label(
+                                    RichText::new(&stat.value)
+                                        .font(Weight::Bold.font(20.0))
+                                        .color(theme::PRIMARY),
+                                );
+                                ui.label(
+                                    RichText::new(&stat.label)
+                                        .font(Weight::Medium.font(12.0))
+                                        .color(theme::TEXT_DIM),
+                                );
+                            });
+                        });
+                }
+            });
+        });
+}
+
+/// Scrollable list of profile comment cards (without replies).
+fn comments_block(ui: &mut Ui, comments: &[account::Comment]) {
+    egui::Frame::new()
+        .fill(theme::SURFACE_1)
+        .corner_radius(CornerRadius::same(18))
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            if comments.is_empty() {
+                ui.label(
+                    RichText::new("Комментариев нет")
+                        .font(Weight::Regular.font(13.5))
+                        .color(theme::TEXT_FAINT),
+                );
+                return;
+            }
+            egui::ScrollArea::vertical()
+                .id_salt("wdps-profile-comments")
+                .max_height(230.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    for c in comments {
+                        egui::Frame::new()
+                            .fill(theme::SURFACE_3)
+                            .corner_radius(CornerRadius::same(14))
+                            .inner_margin(Margin::symmetric(12, 10))
+                            .show(ui, |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.horizontal(|ui| {
+                                    let author = if c.author.is_empty() {
+                                        "Без имени".to_owned()
+                                    } else {
+                                        c.author.clone()
+                                    };
+                                    ui.label(
+                                        RichText::new(author)
+                                            .font(Weight::SemiBold.font(14.5))
+                                            .color(theme::PRIMARY),
+                                    );
+                                    if let Some(likes) = &c.likes {
+                                        ui.label(
+                                            RichText::new(format!("♥ {likes}"))
+                                                .font(Weight::Regular.font(12.0))
+                                                .color(theme::TEXT_FAINT),
+                                        );
+                                    }
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if !c.time.is_empty() {
+                                            ui.label(
+                                                RichText::new(&c.time)
+                                                    .font(Weight::Regular.font(12.0))
+                                                    .color(theme::TEXT_FAINT),
+                                            );
+                                        }
+                                    });
+                                });
+                                ui.add_space(3.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&c.body)
+                                            .font(Weight::Regular.font(14.0))
+                                            .color(theme::TEXT),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                        ui.add_space(8.0);
+                    }
+                });
         });
 }
 

@@ -7,12 +7,28 @@ use std::time::Duration;
 use crate::backend::{Shared, ToastKind};
 use crate::consts::*;
 
+/// One statistic shown in the dashboard profile (e.g. "Звёзды: 27").
+#[derive(Clone, Debug)]
+pub struct StatItem {
+    pub label: String,
+    pub value: String,
+}
+
+/// One profile comment (replies are intentionally not included).
+#[derive(Clone, Debug)]
+pub struct Comment {
+    pub author: String,
+    pub body: String,
+    pub time: String,
+    pub likes: Option<String>,
+}
+
 /// Profile data parsed from the dashboard profile page.
 #[derive(Clone, Debug)]
 pub struct ProfileData {
     pub username: String,
-    pub stats: String,
-    pub comments: String,
+    pub stats: Vec<StatItem>,
+    pub comments: Vec<Comment>,
 }
 
 /// State of the Winger Dash account shown in the account dialog.
@@ -228,10 +244,10 @@ fn fetch_profile(
         .unwrap_or_else(|| fallback_name.to_owned());
 
     let stats = extract_element_inner(&html, "profile-stats")
-        .map(|frag| html_to_text(&frag))
+        .map(|frag| parse_stats(&frag))
         .unwrap_or_default();
     let comments = extract_element_inner(&html, "profile-comments")
-        .map(|frag| html_to_text(&frag))
+        .map(|frag| parse_comments(&frag))
         .unwrap_or_default();
 
     Ok(ProfileData {
@@ -247,24 +263,174 @@ pub fn profile_to_text(p: &ProfileData) -> String {
     out.push_str("Winger Dash — профиль\n");
     out.push_str(&format!("Аккаунт: {}\n", p.username));
     out.push_str("\nСтатистика:\n");
-    let stats = p.stats.trim();
-    out.push_str(if stats.is_empty() { "—" } else { stats });
-    out.push_str("\n\nКомментарии в профиле:\n");
-    let comments = p.comments.trim();
-    out.push_str(if comments.is_empty() { "—" } else { comments });
+    if p.stats.is_empty() {
+        out.push_str("—\n");
+    } else {
+        for s in &p.stats {
+            out.push_str(&format!("• {}: {}\n", s.label, s.value));
+        }
+    }
+    out.push_str("\nКомментарии в профиле:\n");
+    if p.comments.is_empty() {
+        out.push_str("—\n");
+    } else {
+        for c in &p.comments {
+            let head = if c.author.is_empty() {
+                c.time.clone()
+            } else if c.time.is_empty() {
+                c.author.clone()
+            } else {
+                format!("{} ({})", c.author, c.time)
+            };
+            out.push_str(&format!("• {}: {}\n", head, c.body));
+        }
+    }
     out.push_str(&format!(
-        "\n\nWinger Dash Launcher v{}\n",
+        "\nWinger Dash Launcher v{}\n",
         LAUNCHER_VERSION
     ));
     out
 }
 
+// ------------------------------------------------------------------ profile parsing
+
+/// Parses the `<p class="profilepic">27 <i class="fa-solid fa-star"></i></p>`
+/// blocks of the dashboard profile into labelled statistics.
+fn parse_stats(fragment: &str) -> Vec<StatItem> {
+    let mut items = Vec::new();
+    for inner in extract_all_by_class(fragment, "profilepic") {
+        let value = html_to_text(&inner);
+        let value = value.trim().to_owned();
+        if value.is_empty() || value == "Empty..." {
+            continue;
+        }
+        let label = stat_icon_label(&inner).unwrap_or_else(|| "Показатель".to_owned());
+        items.push(StatItem { label, value });
+    }
+    if items.is_empty() {
+        let text = html_to_text(fragment);
+        let text = text.trim();
+        if !text.is_empty() && text != "Empty..." {
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line == "Empty..." {
+                    continue;
+                }
+                items.push(StatItem {
+                    label: "Статистика".to_owned(),
+                    value: line.to_owned(),
+                });
+            }
+        }
+    }
+    items
+}
+
+fn stat_icon_label(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut idx = 0usize;
+    while let Some(rel) = lower[idx..].find("fa-") {
+        let abs = idx + rel;
+        let end = lower[abs..]
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .map(|p| abs + p)
+            .unwrap_or(lower.len());
+        let token = &lower[abs..end];
+        if let Some(label) = stat_label_for_icon(token) {
+            return Some(label.to_owned());
+        }
+        idx = end.max(abs + 1);
+    }
+    None
+}
+
+fn stat_label_for_icon(token: &str) -> Option<&'static str> {
+    match token {
+        "fa-star" | "fa-star-half-stroke" => Some("Звёзды"),
+        "fa-coins" | "fa-coin" | "fa-money-bill" => Some("Монеты"),
+        "fa-skull" | "fa-skull-crossbones" | "fa-dragon" | "fa-ghost" | "fa-mask"
+        | "fa-demon" => Some("Демоны"),
+        "fa-gem" | "fa-diamond" => Some("Алмазы"),
+        "fa-circle" | "fa-orb" | "fa-circle-dot" => Some("Сферы"),
+        "fa-heart" => Some("Сердца"),
+        "fa-key" => Some("Ключи"),
+        "fa-crown" => Some("Короны"),
+        "fa-trophy" => Some("Трофеи"),
+        "fa-medal" => Some("Медали"),
+        "fa-bolt" => Some("Энергия"),
+        "fa-shield" | "fa-shield-halved" => Some("Щиты"),
+        "fa-fire" => Some("Огонь"),
+        "fa-clock" => Some("Время"),
+        _ => None,
+    }
+}
+
+/// Parses top-level profile comments; reply threads and "Replies (N)" buttons
+/// are not included.
+fn parse_comments(container: &str) -> Vec<Comment> {
+    let mut comments = Vec::new();
+    for block in extract_all_by_class(container, "profile") {
+        let author = extract_element_inner(&block, "profilenick")
+            .map(|h| html_to_text(&h))
+            .map(|t| t.lines().next().unwrap_or("").trim().to_owned())
+            .unwrap_or_default();
+        let body = extract_element_inner(&block, "profilemsg")
+            .map(|h| html_to_text(&h))
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
+        if author.is_empty() && body.is_empty() {
+            continue;
+        }
+        let time = extract_element_by_id(&block, "comments")
+            .map(|inner| {
+                html_to_text(&inner)
+                    .lines()
+                    .filter(|l| !l.to_ascii_lowercase().starts_with("replies"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .trim()
+                    .to_owned()
+            })
+            .unwrap_or_default();
+        let likes = extract_comment_likes(&block);
+        comments.push(Comment {
+            author,
+            body,
+            time,
+            likes,
+        });
+    }
+    comments
+}
+
+fn extract_comment_likes(block: &str) -> Option<String> {
+    let lower = block.to_ascii_lowercase();
+    let pos = lower.find("thumbs-up")?;
+    let p_start = lower[..pos].rfind("<p")?;
+    let p_end = lower[p_start..]
+        .find("</p>")
+        .map(|p| p_start + p + 4)
+        .unwrap_or(block.len());
+    let text = html_to_text(&block[p_start..p_end]);
+    let text = text.trim().to_owned();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 // ------------------------------------------------------------------ HTML helpers
 
-/// Finds the position of a `class="..."` attribute whose value contains `token`.
-fn find_class_attr(html: &str, token: &str) -> Option<usize> {
-    let mut idx = 0;
-    while let Some(rel) = html[idx..].find("class=") {
+/// Finds the position of a `class="..."` attribute whose value contains `token`,
+/// starting the search at byte offset `from`.
+fn find_class_attr_from(html: &str, from: usize, token: &str) -> Option<usize> {
+    let mut idx = from;
+    while idx < html.len() {
+        let Some(rel) = html[idx..].find("class=") else {
+            break;
+        };
         let abs = idx + rel;
         let rest = &html[abs + 6..];
         let (quote, start) = if rest.starts_with('"') {
@@ -287,10 +453,13 @@ fn find_class_attr(html: &str, token: &str) -> Option<usize> {
     None
 }
 
-/// Returns the inner HTML of the first element with the given class token.
-fn extract_element_inner(html: &str, token: &str) -> Option<String> {
-    let attr_pos = find_class_attr(html, token)?;
-    let lower = html.to_ascii_lowercase();
+fn find_class_attr(html: &str, token: &str) -> Option<usize> {
+    find_class_attr_from(html, 0, token)
+}
+
+/// Given the position of an attribute inside an opening tag, returns
+/// `(inner_start, inner_end, after_element)` byte offsets.
+fn element_inner_at(lower: &str, attr_pos: usize) -> Option<(usize, usize, usize)> {
     let tag_start = lower[..attr_pos].rfind('<')?;
     let open_end = attr_pos + lower[attr_pos..].find('>')?;
     let tag_name: String = lower[tag_start + 1..]
@@ -301,7 +470,7 @@ fn extract_element_inner(html: &str, token: &str) -> Option<String> {
         return None;
     }
     if lower[tag_start..=open_end].trim_end().ends_with("/>") {
-        return Some(String::new());
+        return Some((open_end + 1, open_end + 1, open_end + 1));
     }
     let open_pat = format!("<{tag_name}");
     let close_pat = format!("</{tag_name}");
@@ -312,7 +481,11 @@ fn extract_element_inner(html: &str, token: &str) -> Option<String> {
             if lower[i..].starts_with(&close_pat) {
                 depth -= 1;
                 if depth == 0 {
-                    return Some(html[open_end + 1..i].to_owned());
+                    let close_end = lower[i..]
+                        .find('>')
+                        .map(|p| i + p + 1)
+                        .unwrap_or(lower.len());
+                    return Some((open_end + 1, i, close_end));
                 }
                 i += close_pat.len();
                 continue;
@@ -330,6 +503,41 @@ fn extract_element_inner(html: &str, token: &str) -> Option<String> {
         i += 1;
     }
     None
+}
+
+/// Returns the inner HTML of the first element with the given class token.
+fn extract_element_inner(html: &str, token: &str) -> Option<String> {
+    let attr_pos = find_class_attr(html, token)?;
+    let lower = html.to_ascii_lowercase();
+    let (s, e, _) = element_inner_at(&lower, attr_pos)?;
+    Some(html[s..e].to_owned())
+}
+
+/// Returns inner HTML of every top-level element carrying the given class token.
+fn extract_all_by_class(html: &str, token: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut from = 0usize;
+    while let Some(attr) = find_class_attr_from(html, from, token) {
+        let Some((s, e, after)) = element_inner_at(&lower, attr) else {
+            break;
+        };
+        out.push(html[s..e].to_owned());
+        from = after.max(attr + 1);
+        if from >= html.len() {
+            break;
+        }
+    }
+    out
+}
+
+/// Returns the inner HTML of the first element with the given `id`.
+fn extract_element_by_id(html: &str, id: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let needle = format!("id=\"{}\"", id.to_ascii_lowercase());
+    let pos = lower.find(&needle)?;
+    let (s, e, _) = element_inner_at(&lower, pos)?;
+    Some(html[s..e].to_owned())
 }
 
 fn extract_first_tag_text(html: &str, tag: &str) -> Option<String> {

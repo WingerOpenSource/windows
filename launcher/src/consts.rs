@@ -2,8 +2,8 @@
 
 pub const APP_NAME: &str = "Winger Dash";
 pub const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
-/// Short version shown in the UI (e.g. "1.3").
-pub const LAUNCHER_VERSION_SHORT: &str = "1.3";
+/// Short version shown in the UI (e.g. "1.4").
+pub const LAUNCHER_VERSION_SHORT: &str = "1.4";
 
 /// Winger Dash dashboard account endpoints.
 pub const ACCOUNT_LOGIN_URL: &str = "https://winger.ps.fhgdps.com/dashboard/login/login.php";
@@ -11,7 +11,7 @@ pub const ACCOUNT_PROFILE_URL: &str = "https://winger.ps.fhgdps.com/dashboard/pr
 
 /// Public Google Drive page of the game archive (used as a fallback link).
 pub const GAME_PAGE_URL: &str =
-    "https://drive.google.com/file/d/1N-1G2tTZF7wUQYUYJTP9hybLNN_QsaTn/view?usp=drive_link";
+    "https://drive.google.com/file/d/1N-1G2tTZF7wUQYUYJTP9hybLNN_QsaTn/view?usp=sharing";
 /// Direct download endpoint (no confirmation page) used by the downloader.
 pub const GAME_DOWNLOAD_URL: &str =
     "https://drive.usercontent.google.com/download?id=1N-1G2tTZF7wUQYUYJTP9hybLNN_QsaTn&export=download&confirm=t";
