@@ -213,7 +213,11 @@ fn install_worker(
             )
         })?;
         download_archive(&ctx, &shared, &dir, &zip_path, &cancel)?;
-        let exe = extract_archive(&ctx, &shared, &zip_path, &dir, &cancel)?;
+        let exe = if is_rar_archive(&zip_path) {
+            extract_rar_archive(&ctx, &shared, &zip_path, &dir, &cancel)?
+        } else {
+            extract_archive(&ctx, &shared, &zip_path, &dir, &cancel)?
+        };
         let _ = std::fs::remove_file(&zip_path);
         let rel = exe
             .strip_prefix(&dir)
@@ -437,12 +441,12 @@ fn download_archive(
             ),
         ));
     }
-    // Verify the ZIP signature.
-    let mut head = [0u8; 4];
-    let ok = std::fs::File::open(dest)
-        .and_then(|mut f| f.read_exact(&mut head))
-        .is_ok()
-        && &head == b"PK\x03\x04";
+    // Verify the archive signature: ZIP ("PK\x03\x04") or RAR ("Rar!").
+    let mut head = [0u8; 8];
+    let n = std::fs::File::open(dest)
+        .and_then(|mut f| f.read(&mut head))
+        .unwrap_or(0);
+    let ok = n >= 4 && (&head[..4] == b"PK\x03\x04" || &head[..4] == b"Rar!");
     if !ok {
         return Err(fail(
             errors::INVALID_SERVER,
@@ -450,6 +454,133 @@ fn download_archive(
         ));
     }
     Ok(())
+}
+
+fn is_rar_archive(path: &Path) -> bool {
+    let mut head = [0u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut f| f.read(&mut head))
+        .map(|n| n >= 4 && &head == b"Rar!")
+        .unwrap_or(false)
+}
+
+/// Extracts an RAR5 archive (the game upload may be a RAR even with a .zip name).
+fn extract_rar_archive(
+    ctx: &egui::Context,
+    shared: &Arc<Mutex<Shared>>,
+    archive_path: &Path,
+    dir: &Path,
+    cancel: &AtomicBool,
+) -> Result<PathBuf, WorkerAbort> {
+    let archive = rar::ArchiveReader::open(archive_path, "").map_err(|e| {
+        fail(
+            errors::INVALID_SERVER,
+            format!("Не удалось открыть архив игры: {e}"),
+        )
+    })?;
+    let entries = archive.entries();
+    let count = entries.len();
+    let total_bytes: u64 = entries.iter().map(|e| e.size()).sum::<u64>().max(1);
+    let mut done: u64 = 0;
+    let mut last_ui = Instant::now();
+    let mut buf = vec![0u8; 256 * 1024];
+
+    for (i, entry) in entries.iter().enumerate() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(WorkerAbort::Cancelled);
+        }
+        let rel_path = Path::new(entry.name());
+        // Reject absolute paths and parent-directory traversal.
+        let unsafe_path = rel_path.is_absolute()
+            || rel_path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir
+                        | std::path::Component::RootDir
+                        | std::path::Component::Prefix(_)
+                )
+            });
+        if unsafe_path {
+            continue;
+        }
+        let out = dir.join(rel_path);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&out).map_err(|e| {
+                fail(
+                    errors::FAKE_DISC,
+                    format!("Не удалось создать папку {}: {e}", out.display()),
+                )
+            })?;
+        } else {
+            if let Some(parent) = out.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| {
+                    fail(
+                        errors::FAKE_DISC,
+                        format!("Не удалось создать папку {}: {e}", parent.display()),
+                    )
+                })?;
+            }
+            let mut reader = archive.reader(i).map_err(|e| {
+                fail(
+                    errors::INVALID_SERVER,
+                    format!("Ошибка чтения архива: {e}"),
+                )
+            })?;
+            let mut f = std::fs::File::create(&out).map_err(|e| {
+                fail(
+                    errors::FAKE_DISC,
+                    format!("Не удалось записать {}: {e}", out.display()),
+                )
+            })?;
+            loop {
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(WorkerAbort::Cancelled);
+                }
+                let n = reader.read(&mut buf).map_err(|e| {
+                    fail(
+                        errors::INVALID_SERVER,
+                        format!("Ошибка распаковки {}: {e}", out.display()),
+                    )
+                })?;
+                if n == 0 {
+                    break;
+                }
+                f.write_all(&buf[..n]).map_err(|e| {
+                    fail(
+                        errors::FAKE_DISC,
+                        format!("Ошибка записи {}: {e}", out.display()),
+                    )
+                })?;
+                done += n as u64;
+                if last_ui.elapsed() >= Duration::from_millis(90) {
+                    let frac = ((done as f64 / total_bytes as f64).clamp(0.0, 1.0)) as f32;
+                    update_task(shared, ctx, |t| {
+                        t.kind = TaskKind::Extract;
+                        t.title = "Распаковка игры…".into();
+                        t.detail = format!("Файл {} из {}", i + 1, count);
+                        t.fraction = Some(frac);
+                    });
+                    last_ui = Instant::now();
+                }
+            }
+        }
+        if last_ui.elapsed() >= Duration::from_millis(90) || i + 1 == count {
+            let frac = ((done as f64 / total_bytes as f64).clamp(0.0, 1.0)) as f32;
+            update_task(shared, ctx, |t| {
+                t.kind = TaskKind::Extract;
+                t.title = "Распаковка игры…".into();
+                t.detail = format!("Файл {} из {}", i + 1, count);
+                t.fraction = Some(frac);
+            });
+            last_ui = Instant::now();
+        }
+    }
+    config::find_game_exe(dir).ok_or_else(|| {
+        fail(
+            errors::INVALID_SERVER,
+            "В архиве игры не найден Winger Dash.exe",
+        )
+    })
 }
 
 /// Finds `value="..."` of `<input name="NAME" ...>` in Google's confirmation HTML.
