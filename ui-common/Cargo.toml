@@ -8,3 +8,6 @@ description = "Material Expressive 3 UI kit shared by the Winger Dash launcher a
 [dependencies]
 egui = "0.32.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Globalization"] }

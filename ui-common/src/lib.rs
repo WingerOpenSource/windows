@@ -5,6 +5,7 @@
 //! expressive pill buttons with press/hover springs, M3 switches, rounded
 //! progress indicators and a vector icon set (no external icon fonts).
 
+pub mod i18n;
 pub mod icons;
 pub mod theme;
 pub mod widgets;

@@ -12,10 +12,12 @@ use egui::{
     pos2, vec2, Align, Align2, Color32, Context, CornerRadius, Id, Layout, Margin, Rect, RichText,
     Sense, Ui, UiBuilder, Vec2,
 };
+use wdps_ui::i18n::{self, Lang};
 use wdps_ui::icons;
 use wdps_ui::theme;
 use wdps_ui::widgets::{self, ExpressiveButton, TonalButton};
 use wdps_ui::{Icon, Weight};
+use wdps_ui::{tr, trf};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -77,20 +79,30 @@ impl InstallerApp {
     fn validate_dest(&self) -> Result<PathBuf, String> {
         let t = self.dest.trim();
         if t.is_empty() {
-            return Err("Укажите папку для установки".into());
+            return Err(tr!("Укажите папку для установки", "Enter an install folder").into());
         }
         let p = PathBuf::from(t);
         if !p.is_absolute() {
-            return Err("Путь должен быть абсолютным, например C:\\WingerDash".into());
+            return Err(tr!(
+                "Путь должен быть абсолютным, например C:\\WingerDash",
+                "The path must be absolute, for example C:\\WingerDash"
+            )
+            .into());
         }
         if p.exists() && !p.is_dir() {
-            return Err("По этому пути находится файл — выберите другую папку".into());
+            return Err(tr!(
+                "По этому пути находится файл — выберите другую папку",
+                "There is a file at this path, choose another folder"
+            ).into());
         }
         if p.parent().is_none() {
-            return Err("Нельзя установить лаунчер в корень диска".into());
+            return Err(tr!(
+                "Нельзя установить лаунчер в корень диска",
+                "The launcher cannot be installed to the root of a drive"
+            ).into());
         }
         std::fs::create_dir_all(&p)
-            .map_err(|e| format!("Не удалось создать папку {}: {e}", p.display()))?;
+            .map_err(|e| trf!("Не удалось создать папку {}: {e}", "Could not create the folder {}: {e}", p.display()))?;
         Ok(p)
     }
 
@@ -103,26 +115,49 @@ impl InstallerApp {
             widgets::paint_logo(ui.painter(), &self.logo, logo_rect, 1.0);
             ui.add_space(16.0);
             ui.label(
-                RichText::new("Установка Winger Dash")
+                RichText::new(tr!("Установка Winger Dash", "Winger Dash Setup"))
                     .font(Weight::Black.font(32.0))
                     .color(theme::TEXT),
             );
             ui.add_space(4.0);
             ui.label(
-                RichText::new(format!("Лаунчер для Windows · версия {APP_VERSION}"))
+                RichText::new(trf!(
+                    "Лаунчер для {} · версия {APP_VERSION}",
+                    "Launcher for {} · version {APP_VERSION}",
+                    "Windows"
+                ))
                     .font(Weight::Medium.font(15.0))
                     .color(theme::PRIMARY),
             );
             ui.add_space(14.0);
             ui.label(
                 RichText::new(
-                    "Установщик положит лаунчер в папку пользователя, создаст ярлыки в меню «Пуск» и на рабочем столе и зарегистрирует программу в системе.",
+                    tr!(
+                        "Установщик положит лаунчер в папку пользователя, создаст ярлыки в меню «Пуск» и на рабочем столе и зарегистрирует программу в системе.",
+                        "Setup will put the launcher in your user folder, create Start menu and desktop shortcuts and register the program."
+                    ),
                 )
                 .font(Weight::Regular.font(14.0))
                 .color(theme::TEXT_DIM),
             );
         });
-        let (next, cancel) = footer(ui, rect, "Далее", Icon::ArrowRight, Some("Отмена"), true);
+        // Switches to the other language.
+        let (lang, label) = if i18n::is_english() {
+            (Lang::Russian, "Русский")
+        } else {
+            (Lang::English, "English")
+        };
+        let lang_rect = Rect::from_min_size(
+            pos2(rect.left(), rect.bottom() - 48.0),
+            vec2(140.0, 46.0),
+        );
+        let switch = ui.scope_builder(UiBuilder::new().max_rect(lang_rect), |ui| {
+            TonalButton::new("inst-lang", label).size(140.0, 46.0).show(ui)
+        });
+        if switch.inner.clicked() {
+            i18n::set(lang);
+        }
+        let (next, cancel) = footer(ui, rect, tr!("Далее", "Next"), Icon::ArrowRight, Some(tr!("Отмена", "Cancel")), true);
         if next {
             act.next = true;
         }
@@ -133,13 +168,16 @@ impl InstallerApp {
 
     fn step_location(&mut self, ui: &mut Ui, rect: Rect, act: &mut StepAct) {
         ui.label(
-            RichText::new("Куда установить лаунчер?")
+            RichText::new(tr!("Куда установить лаунчер?", "Where should the launcher be installed?"))
                 .font(Weight::Bold.font(26.0))
                 .color(theme::TEXT),
         );
         ui.add_space(4.0);
         ui.label(
-            RichText::new("Выберите папку для установки. По умолчанию это папка пользователя.")
+            RichText::new(tr!(
+                "Выберите папку для установки. По умолчанию это папка пользователя.",
+                "Choose the install folder. By default it is in your user folder."
+            ))
                 .font(Weight::Regular.font(14.0))
                 .color(theme::TEXT_DIM),
         );
@@ -155,19 +193,19 @@ impl InstallerApp {
                         .desired_width(f32::INFINITY)
                         .font(Weight::Medium.font(15.0))
                         .text_color(theme::TEXT)
-                        .hint_text("Папка установки"),
+                        .hint_text(tr!("Папка установки", "Install folder")),
                 );
             });
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if TonalButton::new("inst-browse", "Обзор…")
+            if TonalButton::new("inst-browse", tr!("Обзор…", "Browse…"))
                 .icon(Icon::Folder)
                 .size(150.0, 42.0)
                 .show(ui)
                 .clicked()
             {
                 if let Some(dir) = rfd::FileDialog::new()
-                    .set_title("Выберите папку установки")
+                    .set_title(tr!("Выберите папку установки", "Choose the install folder"))
                     .pick_folder()
                 {
                     let name = dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -178,7 +216,7 @@ impl InstallerApp {
                     };
                 }
             }
-            if TonalButton::new("inst-default", "По умолчанию")
+            if TonalButton::new("inst-default", tr!("По умолчанию", "Default"))
                 .icon(Icon::Refresh)
                 .size(196.0, 42.0)
                 .show(ui)
@@ -190,8 +228,9 @@ impl InstallerApp {
         ui.add_space(12.0);
         let dest_path = PathBuf::from(self.dest.trim());
         ui.label(
-            RichText::new(format!(
+            RichText::new(trf!(
                 "Лаунчер будет установлен в: {}",
+                "The launcher will be installed to: {}",
                 dest_path.join(backend::EXE_NAME).display()
             ))
             .font(Weight::Regular.font(13.0))
@@ -206,7 +245,7 @@ impl InstallerApp {
             );
         }
 
-        let (primary, secondary) = footer(ui, rect, "Установить", Icon::Download, Some("Назад"), true);
+        let (primary, secondary) = footer(ui, rect, tr!("Установить", "Install"), Icon::Download, Some(tr!("Назад", "Back")), true);
         if primary {
             match self.validate_dest() {
                 Ok(dir) => {
@@ -245,7 +284,10 @@ impl InstallerApp {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("Установка Winger Dash Launcher")
+                        RichText::new(tr!(
+                            "Установка Winger Dash Launcher",
+                            "Installing Winger Dash Launcher"
+                        ))
                             .font(Weight::Regular.font(13.0))
                             .color(theme::TEXT_FAINT),
                     );
@@ -261,7 +303,7 @@ impl InstallerApp {
             None => {
                 ui.add_space(26.0);
                 ui.label(
-                    RichText::new("Не удалось установить")
+                    RichText::new(tr!("Не удалось установить", "Installation failed"))
                         .font(Weight::Bold.font(26.0))
                         .color(theme::TEXT),
                 );
@@ -273,7 +315,7 @@ impl InstallerApp {
                             .color(theme::ERROR),
                     );
                 }
-                let (retry, cancel) = footer(ui, rect, "Повторить", Icon::Refresh, Some("Закрыть"), true);
+                let (retry, cancel) = footer(ui, rect, tr!("Повторить", "Retry"), Icon::Refresh, Some(tr!("Закрыть", "Close")), true);
                 if retry {
                     act.retry = true;
                 }
@@ -302,14 +344,15 @@ impl InstallerApp {
             }
             ui.add_space(12.0);
             ui.label(
-                RichText::new("Установка завершена")
+                RichText::new(tr!("Установка завершена", "Installation complete"))
                     .font(Weight::Black.font(30.0))
                     .color(theme::TEXT),
             );
             ui.add_space(6.0);
             ui.label(
-                RichText::new(format!(
+                RichText::new(trf!(
                     "Winger Dash Launcher установлен в {}",
+                    "Winger Dash Launcher was installed to {}",
                     snap.dir.display()
                 ))
                 .font(Weight::Regular.font(14.0))
@@ -322,7 +365,7 @@ impl InstallerApp {
                 Layout::left_to_right(Align::Center),
                 |ui| {
                     ui.label(
-                        RichText::new("Запустить лаунчер")
+                        RichText::new(tr!("Запустить лаунчер", "Start the launcher"))
                             .font(Weight::Medium.font(15.0))
                             .color(theme::TEXT),
                     );
@@ -334,7 +377,7 @@ impl InstallerApp {
                 },
             );
         });
-        let (finish, _) = footer(ui, rect, "Завершить", Icon::Check, None, true);
+        let (finish, _) = footer(ui, rect, tr!("Завершить", "Finish"), Icon::Check, None, true);
         if finish {
             act.finish = true;
         }
@@ -358,7 +401,10 @@ impl eframe::App for InstallerApp {
             .exact_height(46.0)
             .frame(egui::Frame::new().fill(theme::BG))
             .show(ctx, |ui| {
-                title_action = widgets::title_bar(ctx, ui, &self.logo, "Установка Winger Dash", 46.0, true);
+                title_action = widgets::title_bar(ctx, ui, &self.logo, tr!(
+                    "Установка Winger Dash",
+                    "Winger Dash Setup"
+                ), 46.0, true);
             });
         if title_action.close {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -483,7 +529,12 @@ impl eframe::App for InstallerApp {
                 (s.launch_after, backend::exe_path(&s.dir))
             };
             if launch {
-                let _ = std::process::Command::new(exe).spawn();
+                let mut cmd = std::process::Command::new(exe);
+                // Keep the language picked here when it differs from the system one.
+                if i18n::current() != Lang::system() {
+                    cmd.arg(format!("--lang={}", i18n::current().code()));
+                }
+                let _ = cmd.spawn();
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -550,6 +601,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
 
+    i18n::set(Lang::system());
     let shared = Arc::new(Mutex::new(backend::Shared::new()));
 
     let options = eframe::NativeOptions {
@@ -559,13 +611,13 @@ fn main() -> eframe::Result<()> {
             .with_resizable(false)
             .with_decorations(false)
             .with_transparent(false)
-            .with_title("Установка Winger Dash")
+            .with_title(tr!("Установка Winger Dash", "Winger Dash Setup"))
             .with_icon(wdps_ui::app_icon()),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Установка Winger Dash",
+        tr!("Установка Winger Dash", "Winger Dash Setup"),
         options,
         Box::new(move |cc| {
             Ok(Box::new(InstallerApp::new(cc, shared.clone())) as Box<dyn eframe::App>)
