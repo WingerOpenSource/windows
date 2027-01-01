@@ -1,5 +1,6 @@
 //! Persistent launcher configuration stored next to the launcher executable
 //! (or in %APPDATA%\WingerDash when the exe folder is read-only).
+//! On Linux it lives in $XDG_CONFIG_HOME/WingerDash.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,7 +11,7 @@ use crate::consts::INSTALL_DIR_NAME;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
-    /// Install drive root, e.g. "C:\".
+    /// Install drive root, e.g. "C:\", or a folder such as "/mnt/games" on Linux.
     pub install_drive: String,
     /// Path of the game executable relative to the install folder.
     #[serde(default)]
@@ -36,10 +37,48 @@ fn default_true() -> bool {
     true
 }
 
+#[cfg(windows)]
+fn default_install_root() -> String {
+    "C:\\".to_owned()
+}
+
+#[cfg(not(windows))]
+fn default_install_root() -> String {
+    xdg_dir("XDG_DATA_HOME", ".local/share")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// XDG base directory; relative values are invalid and ignored, as the spec requires.
+#[cfg(not(windows))]
+fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
+    std::env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| "/".into())).join(fallback)
+        })
+}
+
+/// Launcher data: Proton builds, the game's prefix and the log.
+#[cfg(not(windows))]
+pub fn data_dir() -> PathBuf {
+    xdg_dir("XDG_DATA_HOME", ".local/share").join("WingerDash")
+}
+
+/// Whether two install roots are the same place (Windows paths ignore case).
+pub fn same_root(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
-            install_drive: "C:\\".to_owned(),
+            install_drive: default_install_root(),
             exe_rel: None,
             flag_noboarder: false,
             flag_fixwindow: false,
@@ -80,6 +119,14 @@ impl Config {
     }
 }
 
+#[cfg(not(windows))]
+pub fn config_path() -> PathBuf {
+    xdg_dir("XDG_CONFIG_HOME", ".config")
+        .join("WingerDash")
+        .join("config.json")
+}
+
+#[cfg(windows)]
 pub fn config_path() -> PathBuf {
     let local = std::env::current_exe()
         .ok()
@@ -125,14 +172,16 @@ pub fn save(cfg: &Config) {
 
 #[derive(Clone, Debug)]
 pub struct DriveInfo {
-    pub letter: char,
-    /// e.g. "C:\"
+    /// Name shown in the UI, e.g. "Диск C:"
+    pub label: String,
+    /// e.g. "C:\" or "/mnt/games"
     pub root: String,
     pub free: u64,
     pub total: u64,
 }
 
 /// Lists local fixed/removable drives ("C:\", "D:\", ...).
+#[cfg(windows)]
 pub fn list_drives() -> Vec<DriveInfo> {
     let mut drives = Vec::new();
     for c in b'C'..=b'Z' {
@@ -143,14 +192,100 @@ pub fn list_drives() -> Vec<DriveInfo> {
         }
         let (free, total) = crate::win::disk_space(Path::new(&root)).unwrap_or((0, 0));
         drives.push(DriveInfo {
-            letter,
+            label: format!("Диск {letter}:"),
             root,
             free,
             total,
         });
     }
-    drives.sort_by(|a, b| a.letter.cmp(&b.letter));
     drives
+}
+
+/// Lists the home folder and every other mounted disk the user can write to.
+#[cfg(not(windows))]
+pub fn list_drives() -> Vec<DriveInfo> {
+    let home = default_install_root();
+    let _ = fs::create_dir_all(&home);
+    let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    let mut roots = vec![("Домашняя папка".to_owned(), home.clone())];
+    roots.extend(
+        extra_disks(&mounts, Path::new(&home))
+            .into_iter()
+            .filter(|root| is_writable(root))
+            .map(|root| (root.clone(), root)),
+    );
+    roots
+        .into_iter()
+        .map(|(label, root)| {
+            let (free, total) = crate::win::disk_space(Path::new(&root)).unwrap_or((0, 0));
+            DriveInfo {
+                label,
+                root,
+                free,
+                total,
+            }
+        })
+        .collect()
+}
+
+#[cfg(not(windows))]
+fn is_writable(path: &str) -> bool {
+    std::ffi::CString::new(path)
+        .is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK | libc::X_OK) == 0 })
+}
+
+/// Mount points of real disks other than the one holding `home`, one per device.
+#[cfg(not(windows))]
+fn extra_disks(mounts: &str, home: &Path) -> Vec<String> {
+    let entries: Vec<(&str, String)> = mounts
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(' ');
+            let device = fields.next().filter(|d| d.starts_with("/dev/"))?;
+            Some((device, unescape_mount(fields.next()?)))
+        })
+        .collect();
+    let mut seen: Vec<&str> = entries
+        .iter()
+        .filter(|(_, root)| home.starts_with(root))
+        .max_by_key(|(_, root)| root.len())
+        .map(|(device, _)| *device)
+        .into_iter()
+        .collect();
+    let mut out = Vec::new();
+    for (device, root) in &entries {
+        let system = ["/boot", "/efi", "/snap", "/var", "/usr", "/etc", "/nix"]
+            .iter()
+            .any(|p| Path::new(root).starts_with(p));
+        if system || device.starts_with("/dev/loop") || seen.contains(device) {
+            continue;
+        }
+        seen.push(device);
+        out.push(root.clone());
+    }
+    out
+}
+
+/// Decodes the octal escapes (\040 for a space) used in /proc/mounts.
+#[cfg(not(windows))]
+fn unescape_mount(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let code = (bytes[i] == b'\\')
+            .then(|| s.get(i + 1..i + 4))
+            .flatten()
+            .and_then(|o| u8::from_str_radix(o, 8).ok());
+        if let Some(c) = code {
+            out.push(c);
+            i += 4;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Human readable byte size, e.g. "276,9 МБ" / "1,2 ГБ".
@@ -262,4 +397,27 @@ pub fn dir_size(dir: &Path) -> u64 {
     let mut acc = 0;
     walk(dir, &mut acc);
     acc
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_each_extra_disk_once_and_skips_system_mounts() {
+        let mounts = "\
+proc /proc proc rw 0 0
+/dev/sda2 / btrfs rw 0 0
+/dev/sda2 /home btrfs rw 0 0
+/dev/sda2 /var/tmp btrfs rw 0 0
+/dev/sda1 /boot vfat rw 0 0
+/dev/loop0 /snap/core squashfs ro 0 0
+/dev/sdb1 /run/media/me/My\\040SSD ext4 rw 0 0
+/dev/sdb1 /mnt/again ext4 rw 0 0
+";
+        assert_eq!(
+            extra_disks(mounts, Path::new("/home/me/.local/share")),
+            vec!["/run/media/me/My SSD".to_owned()]
+        );
+    }
 }

@@ -5,12 +5,15 @@ mod app;
 mod backend;
 mod config;
 mod consts;
+#[cfg(not(windows))]
+mod proton;
 mod win;
 
 use std::sync::{Arc, Mutex};
 
 /// Silent launcher uninstall: removes shortcuts, the "Programs and Features"
 /// entry and then the launcher folder itself (the game files are kept).
+#[cfg(windows)]
 fn run_uninstall() {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         let sm = std::path::PathBuf::from(appdata)
@@ -57,10 +60,23 @@ fn run_uninstall() {
                     .creation_flags(CREATE_NO_WINDOW)
                     .spawn();
             }
-            #[cfg(not(windows))]
-            {
-                let _ = std::fs::remove_dir_all(dir);
-            }
+        }
+    }
+}
+
+/// Silent launcher uninstall: removes the menu entry, icon, settings and the launcher
+/// binary. The game, its saves and Proton are kept. The folder itself only goes away when
+/// it is empty, because the binary may be running from a shared one such as ~/Downloads.
+#[cfg(not(windows))]
+fn run_uninstall() {
+    for file in wdps_ui::desktop::installed_files() {
+        let _ = std::fs::remove_file(file);
+    }
+    let _ = std::fs::remove_file(config::config_path());
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::fs::remove_file(&exe);
+        if let Some(dir) = exe.parent() {
+            let _ = std::fs::remove_dir(dir);
         }
     }
 }
@@ -95,6 +111,7 @@ fn main() -> eframe::Result<()> {
             .with_decorations(false)
             .with_transparent(false)
             .with_title("Winger Dash")
+            .with_app_id(wdps_ui::APP_ID)
             .with_icon(wdps_ui::app_icon()),
         ..Default::default()
     };

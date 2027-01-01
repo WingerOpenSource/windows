@@ -81,7 +81,12 @@ impl InstallerApp {
         }
         let p = PathBuf::from(t);
         if !p.is_absolute() {
-            return Err("Путь должен быть абсолютным, например C:\\WingerDash".into());
+            return Err(if cfg!(windows) {
+                "Путь должен быть абсолютным, например C:\\WingerDash"
+            } else {
+                "Путь должен быть абсолютным, например /home/user/WingerDash"
+            }
+            .into());
         }
         if p.exists() && !p.is_dir() {
             return Err("По этому пути находится файл — выберите другую папку".into());
@@ -109,14 +114,21 @@ impl InstallerApp {
             );
             ui.add_space(4.0);
             ui.label(
-                RichText::new(format!("Лаунчер для Windows · версия {APP_VERSION}"))
+                RichText::new(format!(
+                    "Лаунчер для {} · версия {APP_VERSION}",
+                    if cfg!(windows) { "Windows" } else { "Linux" }
+                ))
                     .font(Weight::Medium.font(15.0))
                     .color(theme::PRIMARY),
             );
             ui.add_space(14.0);
             ui.label(
                 RichText::new(
-                    "Установщик положит лаунчер в папку пользователя, создаст ярлыки в меню «Пуск» и на рабочем столе и зарегистрирует программу в системе.",
+                    if cfg!(windows) {
+                        "Установщик положит лаунчер в папку пользователя, создаст ярлыки в меню «Пуск» и на рабочем столе и зарегистрирует программу в системе."
+                    } else {
+                        "Установщик положит лаунчер в папку пользователя и создаст ярлыки в меню приложений и на рабочем столе."
+                    },
                 )
                 .font(Weight::Regular.font(14.0))
                 .color(theme::TEXT_DIM),
@@ -535,6 +547,9 @@ fn footer(
 fn main() -> eframe::Result<()> {
     // Silent uninstall: "WingerDashLauncher.exe --uninstall" or "WingerDashSetup.exe --uninstall".
     if std::env::args().any(|a| a == "--uninstall") {
+        #[cfg(not(windows))]
+        let dir = backend::default_install_dir();
+        #[cfg(windows)]
         let dir = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))

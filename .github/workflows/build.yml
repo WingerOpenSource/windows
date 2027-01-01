@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -67,3 +68,54 @@ jobs:
           generate_release_notes: true
           files: |
             dist/WingerDashSetup.exe
+
+  build-linux:
+    name: Build launcher and installer (Linux x64)
+    # The oldest supported runner keeps the glibc requirement low.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build launcher
+        run: cargo build --release -p winger-dash-launcher
+
+      - name: Embed launcher into installer
+        run: cp target/release/WingerDashLauncher Installer/payload/WingerDashLauncher
+
+      - name: Build installer
+        run: cargo build --release -p wdps-installer
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          # tar keeps the executable bit, which plain artifact uploads lose.
+          tar -C target/release -czf dist/WingerDashLauncher-linux-x64.tar.gz WingerDashLauncher
+          tar -C target/release -czf dist/WingerDashSetup-linux-x64.tar.gz WingerDashSetup
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: winger-dash-linux-x64
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Winger Dash Launcher ${{ github.ref_name }}"
+          tag_name: ${{ github.ref_name }}
+          files: |
+            dist/WingerDashSetup-linux-x64.tar.gz

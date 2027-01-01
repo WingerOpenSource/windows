@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use crate::config::{self, Config, DriveInfo};
 use crate::consts::*;
+#[cfg(not(windows))]
+use crate::proton;
 use crate::win;
 
 #[derive(Clone, Debug)]
@@ -85,6 +87,9 @@ pub struct Shared {
     pub installed: bool,
     pub raise: bool,
     pub watchdog_stop: Arc<AtomicBool>,
+    /// The game cannot start without Proton: the UI offers to install it.
+    #[cfg(not(windows))]
+    pub proton_missing: bool,
     pub account: crate::account::AccountState,
     pub account_http: Option<reqwest::blocking::Client>,
     toast_seq: u64,
@@ -104,6 +109,8 @@ impl Shared {
             installed: false,
             raise: false,
             watchdog_stop: Arc::new(AtomicBool::new(true)),
+            #[cfg(not(windows))]
+            proton_missing: false,
             account: crate::account::AccountState::LoggedOut,
             account_http: None,
             toast_seq: 0,
@@ -233,6 +240,10 @@ fn install_worker(
         if let Err(e) = launch_game(&cfg, &shared) {
             {
                 let mut s = shared.lock().unwrap();
+                #[cfg(not(windows))]
+                if s.proton_missing {
+                    return Ok(());
+                }
                 s.task = None;
                 s.installed = s.cfg.is_installed();
                 s.show_toast(format!("Игра установлена, но не запустилась: {}", e.detail), ToastKind::Error);
@@ -248,7 +259,13 @@ fn install_worker(
             let mut s = shared.lock().unwrap();
             s.task = None;
             s.installed = s.cfg.is_installed();
-            let text = if reinstall {
+            #[cfg(not(windows))]
+            let needs_proton = s.proton_missing;
+            #[cfg(windows)]
+            let needs_proton = false;
+            let text = if needs_proton {
+                "Игра установлена, но нужен Proton".to_owned()
+            } else if reinstall {
                 format!("Игра переустановлена на диск {drive}")
             } else {
                 "Игра установлена и запущена".to_owned()
@@ -681,6 +698,112 @@ fn extract_archive(
     })
 }
 
+fn launch_error(detail: impl Into<String>) -> AppError {
+    AppError {
+        code: "LAUNCH_ERR".to_owned(),
+        desc: "Не удалось запустить игру".to_owned(),
+        detail: detail.into(),
+    }
+}
+
+/// Reaps the Proton wrapper and reports a start that failed right away.
+#[cfg(not(windows))]
+fn watch_proton(mut child: std::process::Child, stop: Arc<AtomicBool>, shared: Arc<Mutex<Shared>>) {
+    win::set_launched(Some(child.id()));
+    let started = Instant::now();
+    std::thread::spawn(move || {
+        let status = child.wait();
+        win::set_launched(None);
+        // `stop` is already set when the user closed the game from the launcher.
+        let stopped = stop.swap(true, Ordering::Relaxed);
+        if let Ok(status) = status {
+            if !stopped && !status.success() && started.elapsed() < Duration::from_secs(30) {
+                shared.lock().unwrap().error = Some(launch_error(format!(
+                    "Proton завершился с ошибкой ({status}). Журнал: {}",
+                    proton::log_path().display()
+                )));
+            }
+        }
+    });
+}
+
+/// Downloads GE-Proton and then starts the game the user wanted to play.
+#[cfg(not(windows))]
+pub fn start_proton_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut s = shared.lock().unwrap();
+        if s.task.is_some() {
+            return;
+        }
+        s.error = None;
+        s.task = Some(Task {
+            kind: TaskKind::Download,
+            title: "Загрузка Proton…".into(),
+            detail: "Подключение к GitHub…".into(),
+            fraction: None,
+            cancel: cancel.clone(),
+        });
+    }
+    ctx.request_repaint();
+
+    std::thread::spawn(move || {
+        let result = match build_client() {
+            Ok(client) => {
+                let mut last_ui = Instant::now();
+                proton::install_latest(&client, &cancel, &mut |p| {
+                    if last_ui.elapsed() < Duration::from_millis(90) {
+                        return;
+                    }
+                    last_ui = Instant::now();
+                    let (kind, title, done, total) = match p {
+                        proton::Progress::Download { done, total } => {
+                            (TaskKind::Download, "Загрузка Proton…", done, total)
+                        }
+                        proton::Progress::Extract { done, total } => {
+                            (TaskKind::Extract, "Распаковка Proton…", done, total)
+                        }
+                    };
+                    update_task(&shared, &ctx, |t| {
+                        t.kind = kind;
+                        t.title = title.into();
+                        t.detail = format!(
+                            "{} из {}",
+                            config::format_bytes(done),
+                            config::format_bytes(total)
+                        );
+                        t.fraction = Some((done as f32 / total.max(1) as f32).clamp(0.0, 1.0));
+                    });
+                })
+            }
+            Err(WorkerAbort::Failed(e)) => Err(proton::InstallError::Network(e.detail)),
+            Err(WorkerAbort::Cancelled) => Err(proton::InstallError::Cancelled),
+        };
+        let proton_error = |detail| AppError {
+            code: "PROTON_ERR".to_owned(),
+            desc: "Не удалось установить Proton".to_owned(),
+            detail,
+        };
+        {
+            let mut s = shared.lock().unwrap();
+            s.task = None;
+            match &result {
+                Ok(()) => {}
+                Err(proton::InstallError::Cancelled) => {
+                    s.show_toast("Установка Proton отменена", ToastKind::Info);
+                }
+                Err(proton::InstallError::Network(e) | proton::InstallError::Disk(e)) => {
+                    s.error = Some(proton_error(e.clone()));
+                }
+            }
+        }
+        ctx.request_repaint();
+        if result.is_ok() {
+            start_launch(shared, ctx);
+        }
+    });
+}
+
 /// Launches the game executable with configured flags and starts the window watchdog.
 pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppError> {
     let exe = cfg.game_exe();
@@ -691,7 +814,16 @@ pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppE
         ));
     }
     let args = cfg.launch_args();
+    #[cfg(windows)]
     let mut cmd = std::process::Command::new(&exe);
+    #[cfg(not(windows))]
+    let mut cmd = {
+        let Some(proton) = proton::find() else {
+            shared.lock().unwrap().proton_missing = true;
+            return Err(launch_error("Proton не найден"));
+        };
+        proton::command(&proton, &exe).map_err(|e| launch_error(e.to_string()))?
+    };
     cmd.args(&args);
     if let Some(parent) = exe.parent() {
         cmd.current_dir(parent);
@@ -701,15 +833,11 @@ pub fn launch_game(cfg: &Config, shared: &Arc<Mutex<Shared>>) -> Result<(), AppE
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0);
     }
-    let child = cmd.spawn().map_err(|e| {
-        AppError {
-            code: "LAUNCH_ERR".to_owned(),
-            desc: "Не удалось запустить игру".to_owned(),
-            detail: format!("{e}"),
-        }
-    })?;
+    let child = cmd.spawn().map_err(|e| launch_error(e.to_string()))?;
     let pid = child.id();
     let stop = Arc::new(AtomicBool::new(false));
+    #[cfg(not(windows))]
+    watch_proton(child, stop.clone(), shared.clone());
     {
         let mut s = shared.lock().unwrap();
         s.watchdog_stop = stop.clone();
@@ -741,7 +869,11 @@ pub fn start_launch(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         }
         Err(e) => {
             let mut s = shared.lock().unwrap();
-            s.error = Some(e);
+            #[cfg(not(windows))]
+            let e = if s.proton_missing { None } else { Some(e) };
+            #[cfg(windows)]
+            let e = Some(e);
+            s.error = e;
         }
     }
     ctx.request_repaint();
@@ -850,7 +982,7 @@ pub fn start_relocate(shared: Arc<Mutex<Shared>>, ctx: egui::Context, new_drive:
             ctx.request_repaint();
             return;
         }
-        if s.cfg.install_drive.eq_ignore_ascii_case(&new_drive) {
+        if config::same_root(&s.cfg.install_drive, &new_drive) {
             s.show_toast("Игра уже установлена на этом диске", ToastKind::Info);
             drop(s);
             ctx.request_repaint();

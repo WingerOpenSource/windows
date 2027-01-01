@@ -8,7 +8,10 @@ use std::sync::{Arc, Mutex};
 use crate::payload;
 
 pub const APP_NAME: &str = "Winger Dash Launcher";
+#[cfg(windows)]
 pub const EXE_NAME: &str = "WingerDashLauncher.exe";
+#[cfg(not(windows))]
+pub const EXE_NAME: &str = "WingerDashLauncher";
 
 #[derive(Clone, Debug)]
 pub struct Task {
@@ -46,6 +49,7 @@ impl Shared {
 }
 
 /// %LOCALAPPDATA%\Programs\Winger Dash
+#[cfg(windows)]
 pub fn default_install_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
@@ -53,22 +57,35 @@ pub fn default_install_dir() -> PathBuf {
     base.join("Programs").join("Winger Dash")
 }
 
+/// ~/.local/opt/winger-dash-launcher
+#[cfg(not(windows))]
+pub fn default_install_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join(".local/opt")
+        .join(wdps_ui::APP_ID)
+}
+
 pub fn exe_path(dir: &Path) -> PathBuf {
     dir.join(EXE_NAME)
 }
 
+#[cfg(windows)]
 pub fn start_menu_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .map(|p| p.join("Microsoft").join("Windows").join("Start Menu").join("Programs").join("Winger Dash"))
 }
 
+#[cfg(windows)]
 pub fn desktop_path() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .map(PathBuf::from)
         .map(|p| p.join("Desktop"))
 }
 
+#[cfg(windows)]
 pub fn uninstall_reg_path() -> &'static str {
     "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\WingerDashLauncher"
 }
@@ -92,7 +109,7 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
         s.error = None;
         if !payload::is_valid_payload(payload::LAUNCHER_EXE) {
             s.error = Some(
-                "В установщик не встроен лаунчер. Скачайте WingerDashSetup.exe из релиза на GitHub."
+                "В установщик не встроен лаунчер. Скачайте WingerDashSetup из релиза на GitHub."
                     .to_owned(),
             );
             s.installing = false;
@@ -137,38 +154,44 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
 
             update_task(&shared2, &ctx, |t| {
                 t.title = "Создание ярлыков…".into();
-                t.detail = "Меню «Пуск»".into();
+                t.detail = if cfg!(windows) { "Меню «Пуск»" } else { "Меню приложений" }.into();
                 t.fraction = 2.0 / steps;
             });
             std::thread::sleep(std::time::Duration::from_millis(260));
-            if let Some(sm) = start_menu_dir() {
-                create_shortcut(&sm.join("Winger Dash.lnk"), &exe_path(&dir), "Winger Dash", "")?;
-                // The uninstall shortcut is optional: install still succeeds if it fails.
-                let _ = create_shortcut(
-                    &sm.join("Удалить Winger Dash.lnk"),
-                    &exe_path(&dir),
-                    "Удалить Winger Dash",
-                    "--uninstall",
-                );
-            }
-            if desktop {
-                update_task(&shared2, &ctx, |t| {
-                    t.title = "Создание ярлыка на рабочем столе…".into();
-                    t.detail = "Winger Dash.lnk".into();
-                    t.fraction = 3.0 / steps;
-                });
-                if let Some(dp) = desktop_path() {
-                    create_shortcut(&dp.join("Winger Dash.lnk"), &exe_path(&dir), "Winger Dash", "")?;
+            #[cfg(windows)]
+            {
+                if let Some(sm) = start_menu_dir() {
+                    create_shortcut(&sm.join("Winger Dash.lnk"), &exe_path(&dir), "Winger Dash", "")?;
+                    // The uninstall shortcut is optional: install still succeeds if it fails.
+                    let _ = create_shortcut(
+                        &sm.join("Удалить Winger Dash.lnk"),
+                        &exe_path(&dir),
+                        "Удалить Winger Dash",
+                        "--uninstall",
+                    );
                 }
-            }
+                if desktop {
+                    update_task(&shared2, &ctx, |t| {
+                        t.title = "Создание ярлыка на рабочем столе…".into();
+                        t.detail = "Winger Dash.lnk".into();
+                        t.fraction = 3.0 / steps;
+                    });
+                    if let Some(dp) = desktop_path() {
+                        create_shortcut(&dp.join("Winger Dash.lnk"), &exe_path(&dir), "Winger Dash", "")?;
+                    }
+                }
 
-            update_task(&shared2, &ctx, |t| {
-                t.title = "Регистрация в системе…".into();
-                t.detail = "«Установка и удаление программ»".into();
-                t.fraction = 4.0 / steps;
-            });
-            std::thread::sleep(std::time::Duration::from_millis(260));
-            write_registry(&dir)?;
+                update_task(&shared2, &ctx, |t| {
+                    t.title = "Регистрация в системе…".into();
+                    t.detail = "«Установка и удаление программ»".into();
+                    t.fraction = 4.0 / steps;
+                });
+                std::thread::sleep(std::time::Duration::from_millis(260));
+                write_registry(&dir)?;
+            }
+            #[cfg(not(windows))]
+            create_desktop_entries(&exe_path(&dir), desktop)
+                .map_err(|e| format!("Не удалось создать ярлык: {e}"))?;
 
             update_task(&shared2, &ctx, |t| {
                 t.title = "Завершение установки…".into();
@@ -197,33 +220,49 @@ pub fn start_install(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
     });
 }
 
+/// Adds the launcher to the application menu and, optionally, to the desktop.
+#[cfg(not(windows))]
+fn create_desktop_entries(exe: &Path, on_desktop: bool) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    use wdps_ui::desktop;
+
+    let write = |path: &Path, data: &[u8]| {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, data)
+    };
+    write(&desktop::icon(), wdps_ui::LOGO_PNG)?;
+    let entry = desktop::entry_contents(exe);
+    write(&desktop::menu_entry(), entry.as_bytes())?;
+    if let Some(path) = desktop::desktop_entry().filter(|_| on_desktop) {
+        write(&path, entry.as_bytes())?;
+        // Desktops only start entries that are marked as executable.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
 /// Creates a .lnk shortcut.
 ///
 /// The primary path uses the native COM object `IShellLinkW` directly (no child
 /// processes, full Unicode support for Russian names). PowerShell with
 /// `-EncodedCommand` (UTF-16LE base64, immune to the system ANSI code page) is
 /// kept only as a fallback.
+#[cfg(windows)]
 fn create_shortcut(lnk: &Path, exe: &Path, desc: &str, args: &str) -> Result<(), String> {
     if let Some(parent) = lnk.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Не удалось создать папку {}: {e}", parent.display()))?;
     }
-    #[cfg(windows)]
-    {
-        match create_shortcut_native(lnk, exe, desc, args) {
+    match create_shortcut_native(lnk, exe, desc, args) {
+        Ok(()) => Ok(()),
+        Err(native_err) => match create_shortcut_powershell(lnk, exe, desc, args) {
             Ok(()) => Ok(()),
-            Err(native_err) => match create_shortcut_powershell(lnk, exe, desc, args) {
-                Ok(()) => Ok(()),
-                Err(ps_err) => Err(format!(
-                    "Не удалось создать ярлык {}: {native_err}; {ps_err}",
-                    lnk.display()
-                )),
-            },
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (lnk, exe, desc, args);
-        Ok(())
+            Err(ps_err) => Err(format!(
+                "Не удалось создать ярлык {}: {native_err}; {ps_err}",
+                lnk.display()
+            )),
+        },
     }
 }
 
@@ -408,6 +447,7 @@ fn create_shortcut_com(lnk: &Path, exe: &Path, desc: &str, args: &str) -> Result
     }
 }
 
+#[cfg(windows)]
 fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -433,6 +473,7 @@ fn base64_encode(data: &[u8]) -> String {
 }
 
 /// Decodes console output of a child process (UTF-8 or the OEM code page).
+#[cfg(windows)]
 fn decode_console(bytes: &[u8]) -> String {
     if let Ok(s) = std::str::from_utf8(bytes) {
         return s.trim().to_owned();
@@ -461,6 +502,7 @@ fn decode_console(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).trim().to_owned()
 }
 
+#[cfg(windows)]
 fn create_shortcut_powershell(lnk: &Path, exe: &Path, desc: &str, args: &str) -> Result<(), String> {
     let sq = |p: &Path| p.to_string_lossy().replace('\'', "''");
     let script = format!(
@@ -536,11 +578,7 @@ fn write_registry(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(not(windows))]
-fn write_registry(_dir: &Path) -> Result<(), String> {
-    Ok(())
-}
-
+#[cfg(windows)]
 pub fn uninstall_registry_cleanup() {
     #[cfg(windows)]
     {
@@ -551,7 +589,19 @@ pub fn uninstall_registry_cleanup() {
     }
 }
 
+/// Removes the menu entry, icon and launcher. The folder is only removed when empty, so
+/// nothing else the user keeps there is lost.
+#[cfg(not(windows))]
+pub fn finish_uninstall(dir: &Path) {
+    for file in wdps_ui::desktop::installed_files() {
+        let _ = fs::remove_file(file);
+    }
+    let _ = fs::remove_file(exe_path(dir));
+    let _ = fs::remove_dir(dir);
+}
+
 /// Removes shortcuts and registry entries. The exe deletes its own folder via a delayed cmd.
+#[cfg(windows)]
 pub fn finish_uninstall(dir: &Path) {
     if let Some(sm) = start_menu_dir() {
         let _ = fs::remove_dir_all(&sm);
@@ -572,9 +622,5 @@ pub fn finish_uninstall(dir: &Path) {
             ])
             .creation_flags(CREATE_NO_WINDOW)
             .spawn();
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = fs::remove_dir_all(dir);
     }
 }

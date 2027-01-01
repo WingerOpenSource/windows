@@ -29,6 +29,8 @@ enum Dialog {
     ConfirmDelete,
     Account,
     BetaNotice,
+    #[cfg(not(windows))]
+    InstallProton,
 }
 
 #[derive(Clone)]
@@ -237,7 +239,11 @@ impl LauncherApp {
         painter.text(
             pos2(cx, title_y + 31.0),
             Align2::CENTER_CENTER,
-            "Лаунчер для Windows",
+            if cfg!(windows) {
+                "Лаунчер для Windows"
+            } else {
+                "Лаунчер для Linux"
+            },
             Weight::Medium.font(15.0),
             theme::TEXT_DIM,
         );
@@ -605,7 +611,7 @@ impl LauncherApp {
                     let idx = self
                         .drives
                         .iter()
-                        .position(|d| d.root.eq_ignore_ascii_case(&snap.cfg.install_drive))
+                        .position(|d| config::same_root(&d.root, &snap.cfg.install_drive))
                         .unwrap_or(0);
                     self.drive_selected = idx;
                     self.open_dialog(Dialog::ChooseDrive);
@@ -870,7 +876,11 @@ impl LauncherApp {
                                     ui,
                                     Id::new("wdps-flag-fixwindow"),
                                     "-fixwindow",
-                                    "Чинит окно: после Alt+Tab игра не уходит в угол и нормально разворачивается",
+                                    if cfg!(windows) {
+                                        "Чинит окно: после Alt+Tab игра не уходит в угол и нормально разворачивается"
+                                    } else {
+                                        "Только передаётся игре: на Linux окном управляет оконный менеджер"
+                                    },
                                     &mut fw,
                                 ) {
                                     toggle_fw = true;
@@ -897,7 +907,7 @@ impl LauncherApp {
                                         ui,
                                         Id::new(("wdps-settings-drive", i)),
                                         d,
-                                        d.root.eq_ignore_ascii_case(&selected_drive),
+                                        config::same_root(&d.root, &selected_drive),
                                     )
                                     .clicked()
                                     {
@@ -906,10 +916,7 @@ impl LauncherApp {
                                     ui.add_space(8.0);
                                 }
                                 let can_relocate = snap.installed
-                                    && !snap
-                                        .cfg
-                                        .install_drive
-                                        .eq_ignore_ascii_case(&selected_drive)
+                                    && !config::same_root(&snap.cfg.install_drive, &selected_drive)
                                     && snap.running_pids.is_empty()
                                     && snap.task.is_none();
                                 ui.add_space(4.0);
@@ -1057,6 +1064,51 @@ impl LauncherApp {
         if confirmed {
             self.dialog = Dialog::None;
             backend::start_delete(self.shared.clone(), ctx.clone());
+        }
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if (cancel || esc) && snap.error.is_none() {
+            self.dialog = Dialog::None;
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn draw_install_proton(&mut self, ctx: &Context, snap: &Snap, e: f32) {
+        let mut confirmed = false;
+        let mut cancel = false;
+        modal_shell(ctx, e, |ui| {
+            ui.set_width(460.0);
+            ui.label(
+                RichText::new("Proton не найден")
+                    .font(Weight::Bold.font(24.0))
+                    .color(theme::TEXT),
+            );
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new(
+                    "Winger Dash — игра для Windows, на Linux она запускается через Proton. Ни GE-Proton, ни Proton из Steam на компьютере не нашлись.\n\nУстановить последнюю версию GE-Proton с GitHub? Загрузка около 600 МБ, на диске понадобится около 2,5 ГБ.",
+                )
+                .font(Weight::Regular.font(14.5))
+                .color(theme::TEXT_DIM),
+            );
+            ui.add_space(20.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    confirmed = ExpressiveButton::new("wdps-proton-yes", "Установить")
+                        .icon(Icon::Download)
+                        .size(184.0, 46.0)
+                        .colors(theme::BLUE, theme::ON_BLUE)
+                        .show(ui)
+                        .clicked();
+                    cancel = TonalButton::new("wdps-proton-no", "Не сейчас")
+                        .size(140.0, 46.0)
+                        .show(ui)
+                        .clicked();
+                });
+            });
+        });
+        if confirmed {
+            self.dialog = Dialog::None;
+            backend::start_proton_install(self.shared.clone(), ctx.clone());
         }
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if (cancel || esc) && snap.error.is_none() {
@@ -1438,6 +1490,11 @@ impl eframe::App for LauncherApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
 
+        #[cfg(not(windows))]
+        if std::mem::take(&mut self.shared.lock().unwrap().proton_missing) {
+            self.open_dialog(Dialog::InstallProton);
+        }
+
         let snap = self.snapshot();
         if snap.error.is_some() && !self.error_was_present {
             self.dialog_opened_at = Instant::now();
@@ -1471,6 +1528,8 @@ impl eframe::App for LauncherApp {
             Dialog::ConfirmDelete => self.draw_confirm_delete(ctx, &snap, e),
             Dialog::Account => self.draw_account(ctx, &snap, e),
             Dialog::BetaNotice => self.draw_beta_notice(ctx, e),
+            #[cfg(not(windows))]
+            Dialog::InstallProton => self.draw_install_proton(ctx, &snap, e),
             Dialog::None => {}
         }
         if let Some(err) = snap.error.clone() {
@@ -1699,7 +1758,7 @@ fn drive_card(ui: &mut Ui, id: Id, d: &DriveInfo, selected: bool) -> egui::Respo
     painter.text(
         pos2(rect.left() + 76.0, rect.center().y - 11.0),
         Align2::LEFT_CENTER,
-        format!("Диск {}:", d.letter),
+        &d.label,
         Weight::SemiBold.font(16.5),
         theme::TEXT,
     );

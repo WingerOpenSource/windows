@@ -5,6 +5,8 @@
 //! expressive pill buttons with press/hover springs, M3 switches, rounded
 //! progress indicators and a vector icon set (no external icon fonts).
 
+#[cfg(not(windows))]
+pub mod desktop;
 pub mod icons;
 pub mod theme;
 pub mod widgets;
@@ -21,6 +23,9 @@ const FONT_MEDIUM: &[u8] = include_bytes!("../assets/fonts/GolosText-Medium.ttf"
 const FONT_SEMIBOLD: &[u8] = include_bytes!("../assets/fonts/GolosText-SemiBold.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../assets/fonts/GolosText-Bold.ttf");
 const FONT_BLACK: &[u8] = include_bytes!("../assets/fonts/GolosText-Black.ttf");
+
+/// Linux application id: window class, icon and desktop entry name.
+pub const APP_ID: &str = "winger-dash-launcher";
 
 /// Rounded 512x512 brand logo (PNG, transparent corners).
 pub const LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");

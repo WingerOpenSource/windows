@@ -5,7 +5,7 @@
 <h1 align="center">Winger Dash Launcher</h1>
 
 <p align="center">
-  Официальный лаунчер для Windows в стиле <b>Material Expressive 3</b>: тёмная тема, плавные анимации, установка игры в один клик.
+  Официальный лаунчер для Windows и Linux в стиле <b>Material Expressive 3</b>: тёмная тема, плавные анимации, установка игры в один клик.
 </p>
 
 <p align="center">
@@ -60,6 +60,19 @@
 3. Установщик создаст ярлыки в меню «Пуск» и на рабочем столе, а также запись в «Установка и удаление программ».
 
 Можно обойтись и без установщика: скачайте `WingerDashLauncher.exe` и запустите — настройки сохранятся рядом с файлом (или в `%APPDATA%\WingerDash`).
+
+### Linux
+
+1. Скачайте **`WingerDashSetup-linux-x64.tar.gz`** со страницы [релизов](https://github.com/WingerOpenSource/windows/releases/latest), распакуйте и запустите `WingerDashSetup`.
+2. Установщик положит лаунчер в `~/.local/opt/winger-dash-launcher` и добавит его в меню приложений (и на рабочий стол).
+
+Сама игра — программа для Windows, поэтому лаунчер запускает её через **Proton**. Он ищет установленные сборки в Steam (обычном, Flatpak и Snap), во всех библиотеках Steam и в системных папках и выбирает в таком порядке: GE-Proton → стабильный Proton от Valve → остальные сборки; среди одинаковых берётся самая новая. Если Proton не найден, лаунчер сообщит об этом и предложит скачать GE-Proton. Обычный Wine не используется.
+
+- Если установлен [`umu-run`](https://github.com/Open-Wine-Components/umu-launcher), Proton запускается через него (рекомендуется), иначе — напрямую; во втором случае нужен `python3`.
+- Переменная `PROTONPATH` позволяет указать конкретную сборку Proton.
+- Вместо дисков предлагаются домашняя папка и другие подключённые диски, доступные для записи.
+- Настройки хранятся в `~/.config/WingerDash`, префикс игры (с сохранениями), скачанный Proton и журнал `proton.log` — в `~/.local/share/WingerDash`.
+- `-noboarder` разворачивает окно игры на весь экран средствами оконного менеджера; `-fixwindow` только передаётся игре.
 
 ## Настройки
 
@@ -120,7 +133,7 @@
 └─ .github/workflows/build.yml   сборка и релиз через GitHub Actions
 ```
 
-Все сборки выполняются в **GitHub Actions** на `windows-latest` (workflow `Build`):
+Все сборки выполняются в **GitHub Actions** на `windows-latest` и `ubuntu-22.04` (workflow `Build`):
 
 - push в `main` — сборка и загрузка артефактов (`WingerDashLauncher.exe`, `WingerDashSetup.exe`);
 - тег вида `v1.1` — дополнительно публикуется GitHub Release, в который вкладывается только установщик `WingerDashSetup.exe` (лаунчер уже встроен в него).
@@ -130,6 +143,14 @@
 ```powershell
 cargo build --release -p winger-dash-launcher
 Copy-Item target/release/WingerDashLauncher.exe Installer/payload/WingerDashLauncher.exe -Force
+cargo build --release -p wdps-installer
+```
+
+Linux:
+
+```bash
+cargo build --release -p winger-dash-launcher
+cp target/release/WingerDashLauncher Installer/payload/WingerDashLauncher
 cargo build --release -p wdps-installer
 ```
 
