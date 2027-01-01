@@ -543,7 +543,12 @@ impl eframe::App for InstallerApp {
                 (s.launch_after, backend::exe_path(&s.dir))
             };
             if launch {
-                let _ = std::process::Command::new(exe).spawn();
+                let mut cmd = std::process::Command::new(exe);
+                // Keep the language picked here when it differs from the system one.
+                if i18n::current() != Lang::system() {
+                    cmd.arg(format!("--lang={}", i18n::current().code()));
+                }
+                let _ = cmd.spawn();
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

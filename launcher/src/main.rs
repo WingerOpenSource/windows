@@ -89,7 +89,17 @@ fn main() -> eframe::Result<()> {
     }
 
     let shared = Arc::new(Mutex::new(backend::Shared::new()));
-    wdps_ui::i18n::set(shared.lock().unwrap().cfg.lang());
+    {
+        let mut s = shared.lock().unwrap();
+        // The installer passes the language picked there.
+        let picked = std::env::args()
+            .find_map(|a| wdps_ui::i18n::Lang::from_code(a.strip_prefix("--lang=")?));
+        if let Some(lang) = picked {
+            s.cfg.language = Some(lang.code().to_owned());
+            config::save(&s.cfg);
+        }
+        wdps_ui::i18n::set(s.cfg.lang());
+    }
 
     // Single-instance guard over localhost; also yields CONNECT_ERR when the port is
     // occupied by an unrelated process that we cannot talk to.

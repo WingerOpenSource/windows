@@ -225,7 +225,7 @@ pub fn list_drives() -> Vec<DriveInfo> {
         extra_disks(&mounts, Path::new(&home))
             .into_iter()
             .filter(|root| is_writable(root))
-            .map(|root| (root.clone(), root)),
+            .map(|root| (shorten(&root), root)),
     );
     roots
         .into_iter()
@@ -239,6 +239,18 @@ pub fn list_drives() -> Vec<DriveInfo> {
             }
         })
         .collect()
+}
+
+/// Cuts the middle out of paths that are too long for a drive card.
+#[cfg(not(windows))]
+fn shorten(path: &str) -> String {
+    let chars: Vec<char> = path.chars().collect();
+    if chars.len() <= 34 {
+        return path.to_owned();
+    }
+    let head: String = chars[..20].iter().collect();
+    let tail: String = chars[chars.len() - 12..].iter().collect();
+    format!("{head}…{tail}")
 }
 
 #[cfg(not(windows))]
