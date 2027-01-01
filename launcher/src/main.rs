@@ -9,6 +9,8 @@ mod win;
 
 use std::sync::{Arc, Mutex};
 
+use wdps_ui::{i18n::Lang, tr};
+
 /// Silent launcher uninstall: removes shortcuts, the "Programs and Features"
 /// entry and then the launcher folder itself (the game files are kept).
 fn run_uninstall() {
@@ -72,6 +74,16 @@ fn main() -> eframe::Result<()> {
     }
 
     let shared = Arc::new(Mutex::new(backend::Shared::new()));
+    {
+        let mut s = shared.lock().unwrap();
+        // The installer passes the language picked there.
+        let picked = std::env::args().find_map(|a| Lang::from_code(a.strip_prefix("--lang=")?));
+        if let Some(lang) = picked {
+            s.cfg.language = Some(lang.code().to_owned());
+            config::save(&s.cfg);
+        }
+        wdps_ui::i18n::set(s.cfg.lang());
+    }
 
     // Single-instance guard over localhost; also yields CONNECT_ERR when the port is
     // occupied by an unrelated process that we cannot talk to.
@@ -108,7 +120,10 @@ fn main() -> eframe::Result<()> {
                 let mut s = shared.lock().unwrap();
                 s.error = Some(backend::AppError::new(
                     consts::errors::CONNECT_ERR,
-                    "Не удалось подключиться к 127.0.0.1:47811: порт занят другим процессом.",
+                    tr!(
+                        "Не удалось подключиться к 127.0.0.1:47811: порт занят другим процессом.",
+                        "Could not connect to 127.0.0.1:47811: the port is used by another process."
+                    ),
                 ));
             }
             if let Some(l) = listener {
