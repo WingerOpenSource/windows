@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use crate::backend::{Shared, ToastKind};
 use crate::consts::*;
+use wdps_ui::{tr, trf};
 
 /// One statistic shown in the dashboard profile (e.g. "Звёзды: 27").
 #[derive(Clone, Debug)]
@@ -64,7 +65,7 @@ fn build_client() -> Result<reqwest::blocking::Client, String> {
         .timeout(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::limited(10))
         .build()
-        .map_err(|e| format!("HTTP клиент: {e}"))
+        .map_err(|e| trf!("HTTP клиент: {e}", "HTTP client: {e}"))
 }
 
 /// Entry point: login with the given credentials on a background thread.
@@ -77,7 +78,10 @@ pub fn start_login(
     let username = username.trim().to_owned();
     if username.is_empty() || password.is_empty() {
         let mut s = shared.lock().unwrap();
-        s.account = AccountState::Failed("Введите логин и пароль".to_owned());
+        s.account = AccountState::Failed(tr!(
+            "Введите логин и пароль",
+            "Enter your username and password"
+        ).to_owned());
         drop(s);
         ctx.request_repaint();
         return;
@@ -154,11 +158,14 @@ pub fn start_refresh(shared: Arc<Mutex<Shared>>, ctx: egui::Context) {
             Ok(p) => s.account = AccountState::LoggedIn(p),
             Err(e) if e == SESSION_EXPIRED => {
                 s.account_http = None;
-                s.account = AccountState::Failed("Сессия истекла. Войдите снова.".to_owned());
+                s.account = AccountState::Failed(tr!(
+                    "Сессия истекла. Войдите снова.",
+                    "Your session has expired. Please sign in again."
+                ).to_owned());
             }
             Err(e) => {
                 s.account = AccountState::LoggedIn(old_profile);
-                s.show_toast(format!("Не удалось обновить профиль: {e}"), ToastKind::Error);
+                s.show_toast(trf!("Не удалось обновить профиль: {e}", "Could not refresh the profile: {e}"), ToastKind::Error);
             }
         }
         drop(s);
@@ -182,11 +189,11 @@ fn do_login(
         )
         .form(&[("userName", username), ("password", password)])
         .send()
-        .map_err(|e| format!("Нет связи с сервером: {e}"))?;
+        .map_err(|e| trf!("Нет связи с сервером: {e}", "Cannot reach the server: {e}"))?;
     let status = resp.status();
     let html = resp.text().unwrap_or_default();
     if !status.is_success() {
-        return Err(format!("Сервер ответил кодом {}", status.as_u16()));
+        return Err(trf!("Сервер ответил кодом {}", "The server responded with code {}", status.as_u16()));
     }
     if let Some(msg) = login_error(&html) {
         return Err(msg);
@@ -199,13 +206,16 @@ fn do_login(
 fn login_error(html: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     if lower.contains("wrong username or password") {
-        return Some("Неверный логин или пароль".to_owned());
+        return Some(tr!("Неверный логин или пароль", "Wrong username or password").to_owned());
     }
     if lower.contains("invalid session token") {
-        return Some("Сессия устарела. Попробуйте войти ещё раз".to_owned());
+        return Some(tr!(
+            "Сессия устарела. Попробуйте войти ещё раз",
+            "The session is no longer valid. Try signing in again"
+        ).to_owned());
     }
     if lower.contains("invalid accountid") {
-        return Some("Аккаунт не найден".to_owned());
+        return Some(tr!("Аккаунт не найден", "Account not found").to_owned());
     }
     if lower.contains("error appeared!") {
         // Try to pull the human readable message from the "<p>...</p>" line.
@@ -215,7 +225,7 @@ fn login_error(html: &str) -> Option<String> {
                 return Some(p.to_owned());
             }
         }
-        return Some("Ошибка входа".to_owned());
+        return Some(tr!("Ошибка входа", "Sign-in failed").to_owned());
     }
     None
 }
@@ -227,9 +237,9 @@ fn fetch_profile(
     let resp = client
         .get(ACCOUNT_PROFILE_URL)
         .send()
-        .map_err(|e| format!("Нет связи с сервером: {e}"))?;
+        .map_err(|e| trf!("Нет связи с сервером: {e}", "Cannot reach the server: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("Сервер ответил кодом {}", resp.status().as_u16()));
+        return Err(trf!("Сервер ответил кодом {}", "The server responded with code {}", resp.status().as_u16()));
     }
     let html = resp.text().unwrap_or_default();
     let lower = html.to_ascii_lowercase();
@@ -260,9 +270,9 @@ fn fetch_profile(
 /// Plain-text export of the whole profile (used by "Скопировать").
 pub fn profile_to_text(p: &ProfileData) -> String {
     let mut out = String::new();
-    out.push_str("Winger Dash — профиль\n");
-    out.push_str(&format!("Аккаунт: {}\n", p.username));
-    out.push_str("\nСтатистика:\n");
+    out.push_str(tr!("Winger Dash — профиль\n", "Winger Dash — profile\n"));
+    out.push_str(&trf!("Аккаунт: {}\n", "Account: {}\n", p.username));
+    out.push_str(tr!("\nСтатистика:\n", "\nStatistics:\n"));
     if p.stats.is_empty() {
         out.push_str("—\n");
     } else {
@@ -270,7 +280,7 @@ pub fn profile_to_text(p: &ProfileData) -> String {
             out.push_str(&format!("• {}: {}\n", s.label, s.value));
         }
     }
-    out.push_str("\nКомментарии в профиле:\n");
+    out.push_str(tr!("\nКомментарии в профиле:\n", "\nProfile comments:\n"));
     if p.comments.is_empty() {
         out.push_str("—\n");
     } else {
@@ -304,7 +314,7 @@ fn parse_stats(fragment: &str) -> Vec<StatItem> {
         if value.is_empty() || value == "Empty..." {
             continue;
         }
-        let label = stat_icon_label(&inner).unwrap_or_else(|| "Показатель".to_owned());
+        let label = stat_icon_label(&inner).unwrap_or_else(|| tr!("Показатель", "Stat").to_owned());
         items.push(StatItem { label, value });
     }
     if items.is_empty() {
@@ -317,7 +327,7 @@ fn parse_stats(fragment: &str) -> Vec<StatItem> {
                     continue;
                 }
                 items.push(StatItem {
-                    label: "Статистика".to_owned(),
+                    label: tr!("Статистика", "Statistics").to_owned(),
                     value: line.to_owned(),
                 });
             }
@@ -346,21 +356,21 @@ fn stat_icon_label(html: &str) -> Option<String> {
 
 fn stat_label_for_icon(token: &str) -> Option<&'static str> {
     match token {
-        "fa-star" | "fa-star-half-stroke" => Some("Звёзды"),
-        "fa-coins" | "fa-coin" | "fa-money-bill" => Some("Монеты"),
+        "fa-star" | "fa-star-half-stroke" => Some(tr!("Звёзды", "Stars")),
+        "fa-coins" | "fa-coin" | "fa-money-bill" => Some(tr!("Монеты", "Coins")),
         "fa-skull" | "fa-skull-crossbones" | "fa-dragon" | "fa-ghost" | "fa-mask"
-        | "fa-demon" => Some("Демоны"),
-        "fa-gem" | "fa-diamond" => Some("Алмазы"),
-        "fa-circle" | "fa-orb" | "fa-circle-dot" => Some("Сферы"),
-        "fa-heart" => Some("Сердца"),
-        "fa-key" => Some("Ключи"),
-        "fa-crown" => Some("Короны"),
-        "fa-trophy" => Some("Трофеи"),
-        "fa-medal" => Some("Медали"),
-        "fa-bolt" => Some("Энергия"),
-        "fa-shield" | "fa-shield-halved" => Some("Щиты"),
-        "fa-fire" => Some("Огонь"),
-        "fa-clock" => Some("Время"),
+        | "fa-demon" => Some(tr!("Демоны", "Demons")),
+        "fa-gem" | "fa-diamond" => Some(tr!("Алмазы", "Diamonds")),
+        "fa-circle" | "fa-orb" | "fa-circle-dot" => Some(tr!("Сферы", "Orbs")),
+        "fa-heart" => Some(tr!("Сердца", "Hearts")),
+        "fa-key" => Some(tr!("Ключи", "Keys")),
+        "fa-crown" => Some(tr!("Короны", "Crowns")),
+        "fa-trophy" => Some(tr!("Трофеи", "Trophies")),
+        "fa-medal" => Some(tr!("Медали", "Medals")),
+        "fa-bolt" => Some(tr!("Энергия", "Energy")),
+        "fa-shield" | "fa-shield-halved" => Some(tr!("Щиты", "Shields")),
+        "fa-fire" => Some(tr!("Огонь", "Fire")),
+        "fa-clock" => Some(tr!("Время", "Time")),
         _ => None,
     }
 }

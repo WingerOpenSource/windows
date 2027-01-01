@@ -10,6 +10,7 @@ mod proton;
 mod win;
 
 use std::sync::{Arc, Mutex};
+use wdps_ui::tr;
 
 /// Silent launcher uninstall: removes shortcuts, the "Programs and Features"
 /// entry and then the launcher folder itself (the game files are kept).
@@ -88,6 +89,7 @@ fn main() -> eframe::Result<()> {
     }
 
     let shared = Arc::new(Mutex::new(backend::Shared::new()));
+    wdps_ui::i18n::set(shared.lock().unwrap().cfg.lang());
 
     // Single-instance guard over localhost; also yields CONNECT_ERR when the port is
     // occupied by an unrelated process that we cannot talk to.
@@ -125,7 +127,10 @@ fn main() -> eframe::Result<()> {
                 let mut s = shared.lock().unwrap();
                 s.error = Some(backend::AppError::new(
                     consts::errors::CONNECT_ERR,
-                    "Не удалось подключиться к 127.0.0.1:47811: порт занят другим процессом.",
+                    tr!(
+                        "Не удалось подключиться к 127.0.0.1:47811: порт занят другим процессом.",
+                        "Could not connect to 127.0.0.1:47811: the port is used by another process."
+                    ),
                 ));
             }
             if let Some(l) = listener {

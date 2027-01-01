@@ -32,6 +32,8 @@ pub const INSTALL_DIR_NAME: &str = "Winger Dash";
 
 /// Error identifiers shown to the user (kept exactly as specified by the product).
 pub mod errors {
+    use wdps_ui::tr;
+
     pub const INVALID_SERVER: &str = "IVALID_SERVER";
     pub const FAKE_DISC: &str = "FAKE_DISC";
     pub const DEL_ERR: &str = "DEL_ERR";
@@ -40,11 +42,17 @@ pub mod errors {
     /// Human readable explanation for each code.
     pub fn describe(code: &str) -> &'static str {
         match code {
-            INVALID_SERVER => "Не удалось связаться с сервером и установить игру",
-            FAKE_DISC => "Не удалось переместить файлы на диск",
-            DEL_ERR => "Не удалось удалить игру",
-            CONNECT_ERR => "Не удалось связаться с localhost",
-            _ => "Неизвестная ошибка",
+            INVALID_SERVER => tr!(
+                "Не удалось связаться с сервером и установить игру",
+                "Could not reach the server and install the game"
+            ),
+            FAKE_DISC => tr!(
+                "Не удалось переместить файлы на диск",
+                "Could not move the files to the drive"
+            ),
+            DEL_ERR => tr!("Не удалось удалить игру", "Could not delete the game"),
+            CONNECT_ERR => tr!("Не удалось связаться с localhost", "Could not connect to localhost"),
+            _ => tr!("Неизвестная ошибка", "Unknown error"),
         }
     }
 }

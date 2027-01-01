@@ -6,8 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use wdps_ui::i18n::Lang;
 
 use crate::consts::INSTALL_DIR_NAME;
+use wdps_ui::trf;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
@@ -28,6 +30,9 @@ pub struct Config {
     /// Slowly drifting snow on the main screen background.
     #[serde(default = "default_true")]
     pub snow_enabled: bool,
+    /// Interface language ("ru" / "en"); the system language when not chosen.
+    #[serde(default)]
+    pub language: Option<String>,
     /// Whether the beta-build welcome notice has already been shown.
     #[serde(default)]
     pub beta_notice_shown: bool,
@@ -84,12 +89,20 @@ impl Default for Config {
             flag_fixwindow: false,
             show_account_button: true,
             snow_enabled: true,
+            language: None,
             beta_notice_shown: false,
         }
     }
 }
 
 impl Config {
+    pub fn lang(&self) -> Lang {
+        self.language
+            .as_deref()
+            .and_then(Lang::from_code)
+            .unwrap_or_else(Lang::system)
+    }
+
     pub fn install_dir(&self) -> PathBuf {
         PathBuf::from(&self.install_drive).join(INSTALL_DIR_NAME)
     }
@@ -192,7 +205,7 @@ pub fn list_drives() -> Vec<DriveInfo> {
         }
         let (free, total) = crate::win::disk_space(Path::new(&root)).unwrap_or((0, 0));
         drives.push(DriveInfo {
-            label: format!("Диск {letter}:"),
+            label: trf!("Диск {letter}:", "Drive {letter}:"),
             root,
             free,
             total,
@@ -207,7 +220,7 @@ pub fn list_drives() -> Vec<DriveInfo> {
     let home = default_install_root();
     let _ = fs::create_dir_all(&home);
     let mounts = fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-    let mut roots = vec![("Домашняя папка".to_owned(), home.clone())];
+    let mut roots = vec![(wdps_ui::tr!("Домашняя папка", "Home folder").to_owned(), home.clone())];
     roots.extend(
         extra_disks(&mounts, Path::new(&home))
             .into_iter()
@@ -294,14 +307,19 @@ pub fn format_bytes(bytes: u64) -> String {
     const MB: f64 = KB * 1024.0;
     const GB: f64 = MB * 1024.0;
     let b = bytes as f64;
-    if b >= GB {
-        format!("{:.2} ГБ", b / GB).replace('.', ",")
+    let text = if b >= GB {
+        trf!("{:.2} ГБ", "{:.2} GB", b / GB)
     } else if b >= MB {
-        format!("{:.1} МБ", b / MB).replace('.', ",")
+        trf!("{:.1} МБ", "{:.1} MB", b / MB)
     } else if b >= KB {
-        format!("{:.0} КБ", b / KB)
+        trf!("{:.0} КБ", "{:.0} KB", b / KB)
     } else {
-        format!("{bytes} Б")
+        trf!("{bytes} Б", "{bytes} B")
+    };
+    if wdps_ui::i18n::is_english() {
+        text
+    } else {
+        text.replace('.', ",")
     }
 }
 

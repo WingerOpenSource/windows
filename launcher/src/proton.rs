@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use sha2::{Digest, Sha256};
 
 use crate::config;
+use wdps_ui::{tr, trf};
 
 const GE_LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases/latest";
@@ -277,7 +278,7 @@ pub fn install_latest(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<(), InstallError> {
-    let net = |e: reqwest::Error| InstallError::Network(format!("Нет связи с GitHub: {e}"));
+    let net = |e: reqwest::Error| InstallError::Network(trf!("Нет связи с GitHub: {e}", "Cannot reach GitHub: {e}"));
     let text = client
         .get(GE_LATEST_RELEASE_URL)
         .header("Accept", "application/vnd.github+json")
@@ -289,7 +290,10 @@ pub fn install_latest(
         .ok()
         .and_then(|json| pick_asset(&json, std::env::consts::ARCH))
         .ok_or_else(|| {
-            InstallError::Network("В последнем релизе GE-Proton нет подходящего архива".into())
+            InstallError::Network(tr!(
+                "В последнем релизе GE-Proton нет подходящего архива",
+                "The latest GE-Proton release has no suitable archive"
+            ).into())
         })?;
     install_asset(client, &asset, &own_tools_dir(), cancel, progress)
 }
@@ -309,8 +313,9 @@ fn install_asset(
         let needed = asset.size.saturating_mul(4);
         if let Some((free, _)) = crate::win::disk_space(&staging) {
             if free < needed {
-                return Err(InstallError::Disk(format!(
+                return Err(InstallError::Disk(trf!(
                     "Недостаточно места на диске: нужно {}, свободно {}",
+                    "Not enough disk space: {} needed, {} free",
                     config::format_bytes(needed),
                     config::format_bytes(free)
                 )));
@@ -326,7 +331,10 @@ fn install_asset(
             .flatten()
             .map(|e| e.path())
             .find(|p| is_proton_dir(p))
-            .ok_or_else(|| InstallError::Network("В архиве не найден Proton".into()))?;
+            .ok_or_else(|| InstallError::Network(tr!(
+                "В архиве не найден Proton",
+                "Proton was not found in the archive"
+            ).into()))?;
         let target = tools.join(built.file_name().unwrap_or_default());
         let _ = fs::remove_dir_all(&target);
         fs::rename(&built, &target).map_err(disk)
@@ -350,7 +358,7 @@ fn download(
         .get(&asset.url)
         .send()
         .and_then(|r| r.error_for_status())
-        .map_err(|e| InstallError::Network(format!("Не удалось скачать {}: {e}", asset.name)))?;
+        .map_err(|e| InstallError::Network(trf!("Не удалось скачать {}: {e}", "Could not download {}: {e}", asset.name)))?;
     let mut file = fs::File::create(dest).map_err(disk)?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 128 * 1024];
@@ -363,7 +371,7 @@ fn download(
             Ok(0) => break,
             Ok(n) => n,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(InstallError::Network(format!("Загрузка прервалась: {e}"))),
+            Err(e) => return Err(InstallError::Network(trf!("Загрузка прервалась: {e}", "The download was interrupted: {e}"))),
         };
         hasher.update(&buf[..n]);
         file.write_all(&buf[..n]).map_err(disk)?;
@@ -379,8 +387,9 @@ fn download(
         .map(|b| format!("{b:02x}"))
         .collect();
     if actual != asset.sha256 {
-        return Err(InstallError::Network(format!(
+        return Err(InstallError::Network(trf!(
             "Контрольная сумма {} не совпала, файл повреждён",
+            "Checksum mismatch for {}: the file is corrupted",
             asset.name
         )));
     }
